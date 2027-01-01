@@ -11,6 +11,8 @@ import java.io.File
 import java.io.IOException
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,31 +32,48 @@ internal data class Geo(val lat:Double,val lon:Double) {
 }
 
 // Web Mercator in normalized world coordinates. Only request visible tiles on opt-in.
-internal class Viewport(points:List<Geo>,val w:Int,val h:Int) {
-    private val left=points.minOf { it.x }
-    private val right=points.maxOf { it.x }
-    private val top=points.minOf { it.y }
-    private val bottom=points.maxOf { it.y }
-    val zoom=(18 downTo 0).firstOrNull { z ->
-        val scale=256.0*(1 shl z)
-        (right-left)*scale<w*.82 && (bottom-top)*scale<h*.82
-    } ?: 0
-    private val scale=256.0*(1 shl zoom)
-    private val x0=(left+right)/2*scale-w/2.0
-    private val y0=(top+bottom)/2*scale-h/2.0
+internal data class Camera(val x:Double,val y:Double,val level:Double) {
+    val scale get()=256.0*2.0.pow(level)
+    fun move(anchorX:Double,anchorY:Double,dx:Double,dy:Double,factor:Double):Camera {
+        val next=copy(level=(level+log2(factor)).coerceIn(0.0,19.0))
+        // Preserve the geographic point under the fingers during a pinch.
+        return next.copy(
+            x=(x+anchorX/scale-(anchorX+dx)/next.scale).coerceIn(0.0,1.0),
+            y=(y+anchorY/scale-(anchorY+dy)/next.scale).coerceIn(0.0,1.0))
+    }
+}
+
+internal fun fitCamera(points:List<Geo>,w:Int,h:Int):Camera {
+    val left=points.minOf { it.x }
+    val right=points.maxOf { it.x }
+    val top=points.minOf { it.y }
+    val bottom=points.maxOf { it.y }
+    val scale=min(w*.74/(right-left),h*.76/(bottom-top))
+    return Camera((left+right)/2,(top+bottom)/2,log2(scale/256).coerceIn(0.0,18.0))
+}
+
+internal class Viewport(val camera:Camera,val w:Int,val h:Int) {
+    private val zoom=floor(camera.level).toInt()
+    private val scale=camera.scale
+    val tileSize=scale/(1 shl zoom)
+    private val x0=camera.x*scale-w/2.0
+    private val y0=camera.y*scale-h/2.0
     fun position(p:Geo)=Offset(((p.x*scale-x0)/w).toFloat(),((p.y*scale-y0)/h).toFloat())
+    fun width(tile:Tile)=scale/(1 shl tile.z)
+    fun left(tile:Tile)=tile.x*width(tile)-x0
+    fun top(tile:Tile)=tile.y*width(tile)-y0
     fun tiles()=buildList {
         val count=1 shl zoom
-        for(y in floor(y0/256).toInt() until ceil((y0+h)/256).toInt()) {
+        for(y in floor(y0/tileSize).toInt() until ceil((y0+h)/tileSize).toInt()) {
             if(y !in 0 until count) continue
-            for(x in floor(x0/256).toInt() until ceil((x0+w)/256).toInt()) {
-                add(Tile(zoom,Math.floorMod(x,count),y,256*x-x0,256*y-y0))
+            for(x in floor(x0/tileSize).toInt() until ceil((x0+w)/tileSize).toInt()) {
+                if(x in 0 until count) add(Tile(zoom,x,y))
             }
         }
     }
 }
 
-internal data class Tile(val z:Int,val x:Int,val y:Int,val left:Double,val top:Double)
+internal data class Tile(val z:Int,val x:Int,val y:Int)
 private val tileIO=Dispatchers.IO.limitedParallelism(3)
 private fun Tile.bitmap(dir:File):ImageBitmap {
     val file=File(dir,"$z-$x-$y.png")
@@ -78,8 +97,12 @@ private fun Tile.bitmap(dir:File):ImageBitmap {
 @Composable private fun Streets(view:Viewport,retry:Int,status:(String)->Unit) {
     val dir=File(LocalContext.current.cacheDir,"streets")
     val tiles=remember(view) { view.tiles() }
-    val images=remember(view) { mutableStateMapOf<Tile,ImageBitmap>() }
-    LaunchedEffect(view,retry) {
+    val images=remember { mutableStateMapOf<Tile,ImageBitmap>() }
+    LaunchedEffect(tiles,retry) {
+        // Keep nearby tiles underneath the new zoom level while streets load.
+        images.keys.toList().filterNot { it in tiles }.take((images.size-32).coerceAtLeast(0)).forEach { images.remove(it) }
+        if(tiles.all { it in images }) { status(""); return@LaunchedEffect }
+        delay(120)
         status("Loading streets…")
         var error=""
         coroutineScope {
@@ -93,15 +116,17 @@ private fun Tile.bitmap(dir:File):ImageBitmap {
                 } }
             }
         }
-        status(if(error.isEmpty()) "" else "Map ${images.size}/${tiles.size} · $error")
+        status(if(error.isEmpty()) "" else "Map ${tiles.count { it in images }}/${tiles.size} · $error")
     }
     Canvas(Modifier.fillMaxSize()) {
-        for((tile,image) in images) {
-            val x=(tile.left*size.width/view.w).roundToInt()
-            val y=(tile.top*size.height/view.h).roundToInt()
+        val backdrop=images.keys.filter { it !in tiles && abs(it.z-view.camera.level)<=2 }
+        for(tile in backdrop+tiles) {
+            val image=images[tile] ?: continue
+            val x=(view.left(tile)*size.width/view.w).roundToInt()
+            val y=(view.top(tile)*size.height/view.h).roundToInt()
             drawImage(image,dstOffset=IntOffset(x,y),
-                dstSize=IntSize(((tile.left+256)*size.width/view.w).roundToInt()-x,
-                    ((tile.top+256)*size.height/view.h).roundToInt()-y),filterQuality=FilterQuality.Low)
+                dstSize=IntSize(((view.left(tile)+view.width(tile))*size.width/view.w).roundToInt()-x,
+                    ((view.top(tile)+view.width(tile))*size.height/view.h).roundToInt()-y),filterQuality=FilterQuality.Low)
         }
     }
 }
@@ -119,22 +144,39 @@ private fun Tile.bitmap(dir:File):ImageBitmap {
     var streets by remember { mutableStateOf(prefs.getBoolean("streets",false)) }
     val uri=LocalUriHandler.current
     var details by remember { mutableStateOf(false) }
+    var layers by remember { mutableStateOf(false) }
+    var manual by remember(live) { mutableStateOf<Camera?>(null) }
     Column(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clipToBounds().background(Color(0xff091322))) {
             val w=maxWidth.value.roundToInt().coerceAtLeast(1)
             val h=maxHeight.value.roundToInt().coerceAtLeast(1)
-            val view=remember(points,w,h) { Viewport(points,w,h) }
-            val positions=remember(view) { points.map(view::position) }
+            val fit=remember(points,w,h) { fitCamera(points,w,h) }
+            val camera=manual ?: fit
+            val current by rememberUpdatedState(camera)
+            val view=remember(camera,w,h) { Viewport(camera,w,h) }
+            val positions=remember(view,points) { points.map(view::position) }
             var status by remember { mutableStateOf("") }
             var retry by remember { mutableIntStateOf(0) }
             if(streets) Streets(view,retry) { status=it }
-            Canvas(Modifier.fillMaxSize().pointerInput(positions) {
-                detectTapGestures { tap ->
-                    details=true
-                    chosen=positions.indices.minBy { i ->
-                        val pos=positions[i]
-                        (Offset(pos.x*size.width,pos.y*size.height)-tap).getDistanceSquared()
+            val currentPositions by rememberUpdatedState(positions)
+            Canvas(Modifier.fillMaxSize().pointerInput(w,h) {
+                detectTransformGestures { center,pan,zoom,_ ->
+                    val sx=w.toDouble()/size.width
+                    val sy=h.toDouble()/size.height
+                    manual=(manual ?: current).move(center.x*sx-w*.5,center.y*sy-h*.5,
+                        pan.x*sx,pan.y*sy,zoom.toDouble())
+                }
+            }.pointerInput(w,h) {
+                detectTapGestures(onDoubleTap={ tap ->
+                    manual=current.move((tap.x/size.width-.5)*w,(tap.y/size.height-.5)*h,0.0,0.0,2.0)
+                }) { tap ->
+                    val visible=currentPositions
+                    fun distance(i:Int):Float {
+                        val pos=visible[i]
+                        return (Offset(pos.x*size.width,pos.y*size.height)-tap).getDistance()
                     }
+                    val nearest=visible.indices.minBy { distance(it) }
+                    if(distance(nearest)<=24.dp.toPx()) { chosen=nearest; details=true }
                 }
             }) {
                 if(!streets) for(i in 1..5) {
@@ -154,19 +196,34 @@ private fun Tile.bitmap(dir:File):ImageBitmap {
                 drawCircle(Color(0xff102344),10.dp.toPx(),at(index))
                 drawCircle(ink(1),7.dp.toPx(),at(index))
             }
-            if(streets && status.isNotEmpty()) FilledTonalButton({retry++},Modifier.align(Alignment.BottomStart)) {
+            if(streets && status.isNotEmpty()) FilledTonalButton({retry++},Modifier.align(Alignment.BottomStart).padding(bottom=30.dp)) {
                 Text(status+if(status.startsWith("Map")) " · Retry" else "")
             }
-            FilledTonalButton({details=true},Modifier.align(Alignment.TopEnd)) {
-                Text(if(streets) "Map layers" else "Streets off ▾")
+            Row(Modifier.align(Alignment.TopEnd).padding(8.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                if(manual!=null) FilledTonalButton({manual=null;chosen=-1}) { Text("Fit route") }
+                FilledTonalButton({layers=true}) { Text(if(streets) "Layers" else "Streets off ▾") }
+            }
+            Column(Modifier.align(Alignment.CenterEnd).padding(8.dp)) {
+                for(up in listOf(true,false)) FilledTonalIconButton(
+                    onClick={manual=current.move(0.0,0.0,0.0,0.0,if(up) 2.0 else .5)},
+                    modifier=Modifier.semantics { contentDescription=if(up) "Zoom in" else "Zoom out" },
+                    enabled=if(up) camera.level<19 else camera.level>0
+                ) { Text(if(up) "+" else "−",fontSize=23.sp) }
+            }
+            if(streets) Surface(onClick={uri.openUri("https://www.openstreetmap.org/copyright")},
+                modifier=Modifier.align(Alignment.BottomEnd),color=Color(0xeb12223a)) {
+                Text("© OpenStreetMap contributors",Modifier.padding(5.dp),fontSize=11.sp)
             }
         }
-        if(streets) FilledTonalButton({uri.openUri("https://www.openstreetmap.org/copyright")},Modifier.align(Alignment.Start)) { Text("© OpenStreetMap contributors",fontSize=12.sp) }
+        fun select(i:Int) {
+            chosen=if(i==rows.lastIndex) -1 else i
+            manual=manual?.copy(x=points[i].x,y=points[i].y)
+        }
         Surface(Modifier.fillMaxWidth(),color=Color(0xee12223a)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-                TextButton({chosen=index-1},enabled=index>0) { Text("‹ Prev") }
+                TextButton({select(index-1)},enabled=index>0) { Text("‹ Prev") }
                 TextButton({details=true},Modifier.weight(1f)) { Text(clock(t)+"\n${index+1} / ${points.size} · Details") }
-                TextButton({chosen=if(index+1==rows.lastIndex) -1 else index+1},enabled=index<rows.lastIndex) { Text("Next ›") }
+                TextButton({select(index+1)},enabled=index<rows.lastIndex) { Text("Next ›") }
             }
         }
     }
@@ -177,10 +234,13 @@ private fun Tile.bitmap(dir:File):ImageBitmap {
         Text("GPS fix · "+clock(loc.getLong("fixEpochMillis")),color=muted,fontSize=12.sp)
         items.filter { it.has("slot") }.forEach { Text(summary(it),color=ink(it.getInt("slot"))) }
         if(bucket>0) OutlinedButton({details=false;inspect(t)}) {Text("Show 5 min of readings")}
+        }},confirmButton={ TextButton({details=false}) { Text("Done") } })
+    if(layers) AlertDialog(onDismissRequest={layers=false},title={Text("Map layers")},
+        text={Column {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text("Street map",Modifier.weight(1f))
             Switch(streets,{streets=it; prefs.edit().putBoolean("streets",it).apply()})
         }
         Text("Street tiles request this area from OpenStreetMap. Signal readings stay local.",fontSize=12.sp,color=muted)
-        }},confirmButton={ TextButton({details=false}) { Text("Done") } })
+        }},confirmButton={ TextButton({layers=false}) { Text("Done") } })
 }

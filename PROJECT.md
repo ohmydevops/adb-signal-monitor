@@ -14,3 +14,4 @@ The app stores optional location inside existing per-SIM JSON. Missing fixes hav
 Use SignalMonitor-VERSION.apk for public downloads. Keep the package-named APK for 1.5.1 and SignalMonitor.apk for earlier clients.
 
 Android 1.6 records service events without numeric placeholders. Airplane mode, powered-off radios and inactive monitoring leave gaps. Preserve intervalSeconds and breakBefore in the existing JSON. Keep the coverage strip independent of chart grouping. Restore only a previously enabled foreground recorder after package replacement on the same boot. GPS resumes from the visible app.
+Use a normalized Web Mercator camera for map gestures and keep the manual view stable on live updates. Settings groups recording, GPS, storage and updates. Speed history opens separately from live connection details.

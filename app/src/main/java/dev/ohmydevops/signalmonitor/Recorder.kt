@@ -115,7 +115,7 @@ internal fun Context.resumeRecording(visible:Boolean) {
     val currentBoot=boot()
     if(currentBoot<0 || prefs.getInt("recordingBoot",-2)!=currentBoot) return
     if(visible && !Monitor.recording.value && prefs.getInt("recordingVersion",0)==BuildConfig.VERSION_CODE) return
-    if(checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE)!=0 ||
+    if(checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE)!=android.content.pm.PackageManager.PERMISSION_GRANTED ||
         !getSystemService(NotificationManager::class.java)!!.areNotificationsEnabled()) return
     val restoreGps=visible && prefs.getBoolean("resumeGps",false) && Gps.allowed(this)
     if(Monitor.recording.value && (!restoreGps || Gps.enabled.value)) return

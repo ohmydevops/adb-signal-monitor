@@ -8,6 +8,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONObject
@@ -123,11 +129,13 @@ internal object SpeedRun {
     if(r.has("durationMs")) Line("Duration","%.1f s".format(r.optLong("durationMs")/1000.0))
 }
 
-@Composable internal fun SpeedResults() {
+@Composable internal fun speedResults(info:Connection):Boolean {
     val app=LocalContext.current.applicationContext
     val stage by SpeedRun.status.collectAsState()
     val done by SpeedRun.finished.collectAsState()
     val unsaved by SpeedRun.unsaved.collectAsState()
+    var history by remember { mutableStateOf(false) }
+    var detail by remember { mutableStateOf<Pair<Long,JSONObject>?>(null) }
     var page by remember(done) { mutableIntStateOf(0) }
     var rows by remember { mutableStateOf<List<Pair<Long,JSONObject>>>(emptyList()) }
     var failed by remember { mutableStateOf(false) }
@@ -142,26 +150,66 @@ internal object SpeedRun {
         } catch(e:CancellationException) { throw e }
         catch(e:Exception) { failed=true }
     }
-    Panel("Internet speed") {
-        Text("Cloudflare · About 5 MB on the current route.",color=muted)
-        Button({ SpeedRun.start(app) },enabled=stage.isEmpty()) { Text("Run speed test") }
-        if(stage.isNotEmpty()) { Text(stage); LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        unsaved?.let { Text("History could not be saved. Check free storage."); SpeedEntry(it) }
-    }
-    Panel("Speed history") {
-        if(failed) Text("Could not read local history.")
-        else if(rows.isEmpty()) Text("No tests yet.",color=muted)
-        else {
-            if(page>0 || rows.size>5) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+    if(!history) {
+        Panel(info.path+"  ·  VPN "+info.vpn) {
+            if(info.path=="Mobile data") Text(info.sim,color=carbonBlue)
+            if(info.access!="Validated") Text(info.access,color=muted)
+            if(stage.isNotEmpty()) {
+                Text(stage)
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else {
+                val latest=rows.firstOrNull()
+                val result=unsaved ?: latest?.second
+                if(unsaved!=null) Text("Result not saved. Check free storage.")
+                else if(latest!=null) Text("Last test · "+clock(latest.first)+" · "+latest.second.optString("network"),color=muted,fontSize=12.sp)
+                if(result?.has("error")==true) Text(result.getString("error"),color=androidx.compose.ui.graphics.Color(0xffffad99))
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    for((key,label) in listOf("downMbps" to "↓ Download","upMbps" to "↑ Upload")) {
+                        Column(Modifier.weight(1f)) {
+                            Text(label,color=muted,fontSize=14.sp)
+                            Text(if(result?.has(key)==true) "%.2f".format(result.getDouble(key)) else "—",
+                                color=carbonBlue,fontSize=27.sp,fontWeight=FontWeight.Bold)
+                            Text("Mbps",color=muted,fontSize=12.sp)
+                        }
+                    }
+                }
+                if(result?.has("httpsMs")==true) Line("HTTPS latency","%.0f ms".format(result.getDouble("httpsMs")))
+                if(unsaved!=null && result!=null) SpeedEntry(result)
+            }
+            Button({SpeedRun.start(app)},Modifier.fillMaxWidth().height(52.dp),enabled=stage.isEmpty()) {
+                Text(if(stage.isEmpty()) "Run speed test" else "Testing…")
+            }
+            Text("Cloudflare · About 5 MB per test",color=muted,fontSize=13.sp)
+        }
+        OutlinedButton({history=true},Modifier.fillMaxWidth()) { Text("Test history  →") }
+    } else {
+        androidx.activity.compose.BackHandler { history=false; page=0 }
+        TextButton({history=false; page=0}) { Text("‹ Back to test") }
+        Panel("Test history") {
+            if(failed) Text("Could not read local history.")
+            else if(rows.isEmpty()) Text("No tests yet.",color=muted)
+            rows.take(5).forEach { entry ->
+                val (time,r)=entry
+                HorizontalDivider()
+                Column(Modifier.fillMaxWidth().clickable {detail=entry}.padding(vertical=6.dp)) {
+                    Text(clock(time)+" · "+r.optString("network"),color=muted,fontSize=13.sp)
+                    Text(if(r.has("error")) "Failed · View reason ›" else
+                        listOf("downMbps" to "↓","upMbps" to "↑").mapNotNull { (k,arrow) ->
+                            if(r.has(k)) "$arrow %.2f Mbps".format(r.getDouble(k)) else null
+                        }.joinToString("    ")+"  ›",color=carbonBlue)
+                }
+            }
+            if(page>0 || rows.size>5) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                 TextButton({page--},enabled=page>0) { Text("‹ Newer") }
                 Text("Page ${page+1}")
                 TextButton({page++},enabled=rows.size>5) { Text("Older ›") }
             }
-            rows.take(5).forEachIndexed { i,(time,r) ->
-                if(i>0) HorizontalDivider()
-                Text(clock(time),color=carbonBlue)
-                SpeedEntry(r)
-            }
         }
     }
+    detail?.let { (time,result) ->
+        AlertDialog(onDismissRequest={detail=null},title={Text(clock(time),fontSize=18.sp)},
+            text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) { SpeedEntry(result) }},
+            confirmButton={TextButton({detail=null}) { Text("Done") }})
+    }
+    return history
 }

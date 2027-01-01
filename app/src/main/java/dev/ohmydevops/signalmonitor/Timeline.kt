@@ -40,7 +40,7 @@ internal fun Archive.range(start:Long,window:Window,map:Boolean,step:Int=window.
 
 internal fun connected(a:Long,b:Long,seconds:Int) = b-a in 1..(seconds*1000L+3500L)
 
-@Composable internal fun Timeline(map:Boolean,filters:@Composable ()->Unit={},body:@Composable (Groups,Long,Window,Int)->Unit) {
+@Composable internal fun Timeline(map:Boolean,openSettings:()->Unit={},filters:@Composable ()->Unit={},body:@Composable (Groups,Long,Window,Int)->Unit) {
     val c=LocalContext.current
     var ordinal by rememberSaveable { mutableIntStateOf(Window.FIVE.ordinal) }
     val window=Window.entries[ordinal]
@@ -80,7 +80,7 @@ internal fun connected(a:Long,b:Long,seconds:Int) = b-a in 1..(seconds*1000L+350
         catch(e:Exception) { failed=true }
     }
     var choosing by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+    Row(Modifier.fillMaxWidth().padding(horizontal=if(map) 12.dp else 0.dp),horizontalArrangement=Arrangement.SpaceBetween) {
         if(map) FilterChip(live,{live=true},{Text("Live")})
         TextButton({choosing=true}) {
             Text(if(live) "History ▾" else window.label+" · "+(if(step==0) "All" else "$step min")+" · Filters ▾")
@@ -131,19 +131,26 @@ internal fun connected(a:Long,b:Long,seconds:Int) = b-a in 1..(seconds*1000L+350
         data.isEmpty() && live -> {
             val status by Gps.status.collectAsState()
             val seconds by Monitor.seconds.collectAsState()
-            Text("GPS · $status",color=carbonBlue)
             val enabled by Gps.enabled.collectAsState()
-            Text(if(!enabled) "Enable Include location in Settings to map new readings."
-                else "Waiting for a signal reading with a fresh GPS fix · ${seconds}s interval.",color=muted)
+            Column(Modifier.padding(16.dp)) {
+                Panel(if(enabled) "GPS · $status" else "Start a live route") {
+                    Text(if(enabled) "Waiting for a fresh GPS fix · every ${seconds}s"
+                         else "Turn on Include location to see new readings here.",color=muted)
+                    if(!enabled) Button(openSettings) { Text("Open settings") }
+                    TextButton({choosing=true}) { Text("View a saved route") }
+                }
+            }
         }
         data.isEmpty() && !map -> Text(clock(start)+" – "+clock(end-1)+" · No records in this range.",color=muted)
-        data.isEmpty() -> Text(if(map) "No GPS points in this range. Enable Include location in Settings and wait for a GPS fix." else "No readings in this range.",color=muted)
-        map -> RouteMap(if(live) data else data.asReversed(),if(live) 0 else step*60000L,live) { time ->
-            val bucket=step*60000L
-            val bucketStart=start+(time-start)/bucket*bucket
-            resolution=0
-            ordinal=Window.FIVE.ordinal
-            end=if(step==5) bucketStart+Window.FIVE.duration else time+1
+        data.isEmpty() -> Text("No GPS points in this range.",Modifier.padding(16.dp),color=muted)
+        map -> key(start,step,live) {
+            RouteMap(if(live) data else data.asReversed(),if(live) 0 else step*60000L,live) { time ->
+                val bucket=step*60000L
+                val bucketStart=start+(time-start)/bucket*bucket
+                resolution=0
+                ordinal=Window.FIVE.ordinal
+                end=if(step==5) bucketStart+Window.FIVE.duration else time+1
+            }
         }
         else -> body(data,start,window,step)
     }

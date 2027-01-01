@@ -79,6 +79,7 @@ class MainActivity:ComponentActivity() {
     LaunchedEffect(tab) { Monitor.update(c,overview=tab==0) }
     val permission=rememberLauncherForActivityResult(RequestPermission()) {}
     val drawer=rememberDrawerState(DrawerValue.Closed)
+    androidx.activity.compose.BackHandler(enabled=tab!=0 && !drawer.isOpen) { tab=0 }
     val scope=rememberCoroutineScope()
     val updates=remember { Updates(c.applicationContext) }
     val owner=LocalLifecycleOwner.current
@@ -96,10 +97,14 @@ class MainActivity:ComponentActivity() {
                 Text("Signal Monitor",fontWeight=FontWeight.Bold,fontSize=22.sp)
                 Text("Version ${BuildConfig.VERSION_NAME}",color=muted,fontSize=13.sp)
             }
-            tabs.forEachIndexed { i,t ->
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+            for(i in listOf(0,2,6,3,1,4,5)) {
+                if(i==1) HorizontalDivider(Modifier.padding(horizontal=24.dp,vertical=10.dp))
+                val t=if(i==1) "Signal details" else tabs[i]
                 NavigationDrawerItem(icon={MenuIcon(i,if(tab==i) carbonBlue else muted)},label={Text(if(i==4 && updates.available) "Settings · Update" else t)},selected=tab==i,
                     modifier=Modifier.padding(horizontal=12.dp,vertical=2.dp),
                     onClick={tab=i; scope.launch { drawer.close() }})
+            }
             }
         }
     }) {
@@ -114,7 +119,7 @@ class MainActivity:ComponentActivity() {
             if(updates.available && tab!=4) TextButton({tab=4}) { Text("Update") }
             else if(tab<=1) Text(when { last==null -> "Loading"; last.error!=null -> "No data"; recording -> "● Recording"; else -> "● Live" },color=carbonBlue)
         }
-        if(tab==6) Timeline(true) { _,_,_,_ -> } else if(tab==5) Guide() else if(tab==2) History() else
+        if(tab==6) Timeline(true,openSettings={tab=4}) { _,_,_,_ -> } else if(tab==5) Guide() else if(tab==2) History() else
         key(tab) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical=12.dp),
                 verticalArrangement=Arrangement.spacedBy(14.dp)) {
@@ -145,7 +150,7 @@ class MainActivity:ComponentActivity() {
                     }
 
                     3 -> Speed()
-                    4 -> { UpdatePanel(updates); Options(recording,last?.sims?.isNotEmpty()==true) }
+                    4 -> { Options(recording,last?.sims?.isNotEmpty()==true); UpdatePanel(updates) }
                 }
             }
         }
@@ -315,9 +320,12 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
             }
         }
     }
-    Panel("Current connection") {
-        Line("App route",info.path)
-        Line("VPN on this route",info.vpn)
+    if(speedResults(info)) return
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    OutlinedButton({expanded=!expanded},Modifier.fillMaxWidth()) {
+        Text(if(expanded) "Hide connection details  ▴" else "Connection details  ▾")
+    }
+    if(expanded) Panel("Current connection") {
         Line("Internet access",info.access)
         Line("Metered",info.metered)
         Line(if(Build.VERSION.SDK_INT>=30) "Active data SIM" else "Preferred data SIM",info.sim)
@@ -329,13 +337,12 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
         }
         if(denied) Text("Permission denied. You can still run a speed test.",color=muted)
         info.radio?.let {
-            Line("Mobile network",it.radio)
+            Line("Mobile network",it.label)
             it.power?.let { v -> Line("RSRP","$v dBm") }
             it.qualityDb?.let { v -> Line("RSRQ","$v dB") }
             it.noise?.let { v -> Line(if(it.radio=="5G NR") "SINR" else "RSSNR","$v dB") }
         }
     }
-    SpeedResults()
 }
 
 @Composable private fun Options(recording:Boolean,ready:Boolean) {
@@ -352,18 +359,6 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
     val gpsStatus by Gps.status.collectAsState()
     val location=rememberLauncherForActivityResult(RequestMultiplePermissions()) {
         if(Gps.allowed(c)) Gps.start(c) else message="Precise location denied. Signal recording still works."
-    }
-    Panel("GPS · $gpsStatus") {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            Text("Include location",Modifier.weight(1f))
-            Switch(gps,{ on ->
-                if(!on) { Gps.stop(); if(recording) start() }
-                else if(Gps.allowed(c)) Gps.start(c)
-                else location.launch(arrayOf(ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION))
-            },enabled=!recording || gps)
-        }
-        Text(if(recording && !gps) "Stop recording before enabling GPS." else
-            "For this session only. Fresh GPS fixes are saved with signal readings and included in JSON exports. GPS uses extra battery.",color=muted)
     }
     val seconds by Monitor.seconds.collectAsState()
     Panel("Recording") {
@@ -383,8 +378,20 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
                 else start()
             },enabled=ready||recording)
         }
-        Text("Recording can resume after an update. Reopen the app for GPS. Stop from the notification. Sleep may delay readings. Recording uses battery and storage.",color=muted)
+        Text("Stop from the notification. Reopen after updates for GPS.",color=muted)
         if(!ready) Text("Allow phone access and check your SIM in Overview.",color=carbonBlue)
+    }
+    Panel("GPS · $gpsStatus") {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text("Include location",Modifier.weight(1f))
+            Switch(gps,{ on ->
+                if(!on) { Gps.stop(); if(recording) start() }
+                else if(Gps.allowed(c)) Gps.start(c)
+                else location.launch(arrayOf(ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION))
+            },enabled=!recording || gps)
+        }
+        Text(if(recording && !gps) "Stop recording before enabling GPS." else
+            "GPS points are included in exports. Uses extra battery.",color=muted)
     }
     var days by rememberSaveable { mutableStateOf(prefs.getInt("days",30).toString()) }
     var clear by remember { mutableStateOf(false) }
@@ -405,7 +412,11 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
             requireNotNull(c.contentResolver.openOutputStream(uri)).bufferedWriter().use { Monitor.db.export(it) }
         }
     }
-    Panel("Local storage") {
+    var storage by rememberSaveable { mutableStateOf(false) }
+    OutlinedButton({storage=!storage},Modifier.fillMaxWidth()) {
+        Text("Storage & export · $size "+if(storage) "▴" else "▾")
+    }
+    if(storage) Panel("Local storage") {
         Line("Database",size)
         OutlinedTextField(days,{days=it},label={Text("Keep history for 1–365 days")},singleLine=true)
         Text("Saving deletes older records. Exports include timestamps, carriers, readings and any saved GPS locations.",color=muted)
@@ -416,7 +427,7 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
         OutlinedButton({export.launch("signal-history.json")}) { Text("Export JSON") }
         TextButton({clear=true}) { Text("Clear history",color=Color(0xffff9999)) }
     }
-    Text(message,color=carbonBlue)
+    if(message.isNotEmpty()) Text(message,color=carbonBlue)
     if(clear) AlertDialog(onDismissRequest={clear=false},title={Text("Delete all readings and tests?")},
         text={Text("This cannot be undone. New readings will continue.")},
         confirmButton={TextButton({clear=false; runTask { Monitor.db.clear(); java.io.File(c.cacheDir,"streets").deleteRecursively(); Monitor.samples.value=emptyList() }}) {Text("Delete")}},

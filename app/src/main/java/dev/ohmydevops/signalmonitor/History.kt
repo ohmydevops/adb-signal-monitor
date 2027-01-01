@@ -204,7 +204,11 @@ internal fun Archive.coverage(start:Long,end:Long):Map<Int,List<Span>> {
             val previous=spans.lastOrNull()
             if(previous!=null && previous.state==state && cursor.getInt(3)>0 && connected(previous.until,t,cursor.getInt(3)))
                 previous.until=t
-            else spans.add(Span(t,t,state))
+            else {
+                if(previous!=null && cursor.getInt(3)>0 && connected(previous.until,t,cursor.getInt(3)))
+                    previous.until=t
+                spans.add(Span(t,t,state))
+            }
         }
     }
     return result
