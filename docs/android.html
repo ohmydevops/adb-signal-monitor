@@ -24,11 +24,26 @@
 <header><a class="brand" href="./"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Signal Monitor</a><a href="https://github.com/ohmydevops/adb-signal-monitor">GitHub ↗</a></header>
 <main><div class="guide"><div><h1>Android app</h1>
 <p>Monitor your phone directly on Android 8 or newer.</p><nav><a class=cta href="https://github.com/ohmydevops/adb-signal-monitor/releases/latest/download/SignalMonitor.apk">Download APK ↓</a></nav>
-<h2>Get started</h2>
-<ol><li>Open the downloaded APK and follow the installation prompts.</li><li>Tap <b>Allow phone access</b> to see your SIMs. Overview refreshes every second. Available readings depend on your phone.</li><li>Enable recording in Settings to save readings about every five seconds in the background. Android may pause recording during sleep.</li></ol>
-<h2>Explore your history</h2><p>Switch between charts and lists, select metrics or export your data as JSON.</p>
+<h2>Watch your signal</h2>
+<p>Install the APK and tap <b>Allow phone access</b>. Overview refreshes every second with the readings Android provides for each SIM.</p>
+<h2>Map a route</h2>
+<p>Enable <b>Include location</b> in Settings and grant precise location access. Open Map to follow new GPS points live or select a past trip. Tap a point to see the time and signal for each SIM.</p>
+<p>Choose <b>Street map</b> in the map layers to load streets from OpenStreetMap. Without a fresh GPS fix, the app saves signal readings without a location.</p>
+<h2>Record in the background</h2>
+<p>Turn on background recording in Settings. Readings are saved every 10 seconds by default. You can also choose 5 seconds, 30 seconds or 1 minute. Android may pause recording during sleep.</p>
+</div>
+<figure><img src="android-map.png" alt="Signal Monitor showing 29 recorded positions on a street map"><figcaption>Sample route · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></figcaption></figure>
+</div>
+<div class="guide"><div>
+<h2>Explore signal history</h2>
+<p>Choose a time range and switch between a chart and a list. Toggle SIMs and metrics, or change the automatic grouping to see more detail. Export readings as JSON, including any saved coordinates.</p>
+<h2>Check your connection</h2>
+<p>See the current network, VPN status and data SIM when available. Reveal your SIM number if Android provides it. Test download and upload speeds, then revisit past results or see which step failed.</p>
+<h2>Keep the app up to date</h2>
+<p>Check for updates manually or enable daily checks in Settings.</p>
 <a href="https://github.com/ohmydevops/adb-signal-monitor/blob/main/guides/android.md">Android guide ↗</a></div>
-<img src="android.png" alt="Signal Monitor running on an Android emulator"></div></main>
+<figure><img src="android-history.png" alt="Two SIM signal traces over five minutes"><figcaption>Sample signal history</figcaption></figure>
+</div></main>
 <footer>
   <b><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Signal Monitor</b>
   <nav aria-label="Resources">

@@ -106,3 +106,6 @@ canvas{display:block;width:100%;height:clamp(180px,24vh,300px);margin:10px 0}
  #simValues b{font-size:19px}
  .focus canvas{height:180px}
 }
+.guide figure{margin:0;align-self:start}
+.guide figcaption{text-align:center;font-size:.85rem;margin-top:12px}
+.guide+.guide{margin-top:40px}
