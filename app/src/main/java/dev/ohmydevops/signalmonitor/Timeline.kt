@@ -2,7 +2,6 @@ package dev.ohmydevops.signalmonitor
 
 import androidx.compose.foundation.*
 import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -10,7 +9,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
-import java.util.Calendar
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -104,7 +102,7 @@ private val dayLabel=DateTimeFormatter.ofPattern("EEE, d MMM yyyy",Locale.ENGLIS
     }
 }
 
-@Composable internal fun Timeline(map:Boolean,live:Boolean=false,openSettings:()->Unit={},filters:@Composable (Set<Int>)->Unit={},body:@Composable (Groups,Long,Window,Int)->Unit) {
+@Composable internal fun Timeline(map:Boolean,live:Boolean=false,openSettings:()->Unit={},slots:Int=3,enabled:Int=1,options:(Int,Int)->Unit={_,_->},body:@Composable (Groups,Long,Window,Int)->Unit) {
     val c=LocalContext.current
     var ordinal by rememberSaveable { mutableIntStateOf(if(map) Window.DAY.ordinal else Window.HOUR.ordinal) }
     val window=Window.entries[ordinal]
@@ -156,82 +154,32 @@ private val dayLabel=DateTimeFormatter.ofPattern("EEE, d MMM yyyy",Locale.ENGLIS
         end=dayBounds(day,ZoneId.systemDefault()).second
         refresh++
     }
-    var dayOptions by remember { mutableStateOf(false) }
-    if(map && !live) MapDays(date,::chooseDay,{choosing=true})
-    if(date!=null) {
-        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.SpaceBetween,
-            verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-            Text(dayLabel.format(date),fontSize=13.sp)
-            TextButton({dayOptions=true}) {
-                Text((if(step==0) "All points" else "Last point / $step min")+" ▾",fontSize=12.sp)
+    var custom by remember { mutableStateOf(false) }
+    if(live) LiveSignal() else {
+        if(map) MapDays(date,::chooseDay,{custom=true;choosing=true})
+        val multiple=remember(rows) {
+            rows.orEmpty().flatMap { it.second }.map { it.optInt("slot",0) }.filter { it>0 }.distinct().size>1
+        }
+        val summary=(date?.let(dayLabel::format) ?: window.label)+" · "+
+            (if(step==0) "All samples" else "Every $step min")+
+            (if(!map && multiple && slots in 1..2) " · SIM $slots" else "")
+        FilterBar(summary,{custom=false;choosing=true},{
+            if(date==null && until>=opened) end=System.currentTimeMillis()+1
+            refresh++
+        })
+        if(choosing) {
+            val daily=date!=null && !custom
+            RangeFilters(map,daily,if(custom) Window.HOUR else window,
+                if(custom) System.currentTimeMillis()+1 else until,if(custom) -1 else resolution,
+                slots,enabled,{choosing=false}) { span,finish,interval,sim,mask ->
+                if(!daily) savedDay=null
+                ordinal=span.ordinal
+                end=finish
+                resolution=interval
+                options(sim,mask)
+                choosing=false
             }
         }
-    } else if(!live) {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-            TextButton({choosing=true}) {
-                Text(window.label+" · "+(if(step==0) "All" else "$step min")+" · Filters ▾")
-            }
-            TextButton({end=System.currentTimeMillis()+1}) { Text("Latest") }
-        }
-    }
-    if(live) LiveSignal()
-    val controls:@Composable ()->Unit = {
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            Window.entries.forEach { w ->
-                FilterChip(w==window,{ordinal=w.ordinal; if(resolution>=w.minutes || resolution==0 && w.minutes>360) resolution=-1},{Text(w.label)})
-            }
-        }
-        Text(clock(end-window.duration)+"  –  "+clock(end-1),fontSize=13.sp)
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-            TextButton({end-=window.duration}) { Text("‹ Older") }
-            TextButton({
-                val cal=Calendar.getInstance().apply { timeInMillis=end-window.duration }
-                DatePickerDialog(c,{ _,year,month,day ->
-                    TimePickerDialog(c,{ _,hour,minute ->
-                        cal.set(year,month,day,hour,minute,0)
-                        cal.set(Calendar.MILLISECOND,0)
-                        end=cal.timeInMillis+window.duration
-                    },cal.get(Calendar.HOUR_OF_DAY),cal.get(Calendar.MINUTE),true).show()
-                },cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show()
-            }) { Text("Set start") }
-            TextButton({end=minOf(end+window.duration,System.currentTimeMillis()+1)},enabled=end<System.currentTimeMillis()) { Text("Newer ›") }
-        }
-        Text("Show samples",color=muted)
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            for(n in listOf(-1,0,1,5,15,30,60).filter { it<window.minutes && (it!=0 || window.minutes<=360) }) {
-                FilterChip(resolution==n,{resolution=n},{Text(when(n) {
-                    -1 -> "Auto"
-                    0 -> "All"
-                    else -> "$n min"
-                })})
-            }
-        }
-        Text(if(step==0) "Every recorded "+(if(map) "GPS point" else "sample")
-            else "Last "+(if(map) "GPS point" else "signal and speed test")+" per $step min",color=muted,fontSize=13.sp)
-    }
-    if(dayOptions && date!=null) AlertDialog(onDismissRequest={dayOptions=false},
-        title={Text("Map detail")},text={
-            Column {
-                Text("Each dot shows the last saved GPS reading in its interval. Your archive stays unchanged.")
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    for(n in listOf(1,5,15,30,60)) FilterChip(step==n,{
-                        resolution=n
-                        dayOptions=false
-                    },{Text("$n min")})
-                }
-            }
-        },confirmButton={TextButton({dayOptions=false}) {Text("Done")}})
-    val available=remember(rows) { rows.orEmpty().flatMap { it.second }.map { it.optInt("slot",0) }.filter { it>0 }.toSet() }
-    if(choosing) {
-        val original=remember { Triple(ordinal,end,resolution) }
-        AlertDialog(onDismissRequest={
-            ordinal=original.first
-            end=original.second
-            resolution=original.third
-            choosing=false
-        },
-        text={ Column(Modifier.verticalScroll(rememberScrollState())) { controls();filters(available) } },
-        confirmButton={ TextButton({choosing=false; savedDay=null}) { Text("Done") } })
     }
     // A live fix can arrive between scheduled writes. Preview it only in memory.
     val preview by produceState<JSONObject?>(null,live,following) {

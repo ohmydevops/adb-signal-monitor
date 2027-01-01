@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.text.DateFormat
-import java.util.Calendar
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import java.util.Date
 
 @Composable internal fun MenuIcon(index:Int,color:Color) {
@@ -42,7 +42,7 @@ import java.util.Date
     }
 }
 
-private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · dB",
+internal val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · dB",
     "snrDb" to "RSSNR / SINR · dB","rssiDbm" to "RSSI · dBm","bars" to "Signal bars",
     "downMbps" to "Download · Mbps","upMbps" to "Upload · Mbps",
     "httpsMs" to "HTTPS · ms","variationMs" to "Variation · ms")
@@ -54,34 +54,26 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
     var from by remember { mutableLongStateOf(start) }
     var until by remember { mutableLongStateOf(end) }
     var selected by remember { mutableIntStateOf(slot) }
-    val choices by produceState(initial,from,until) {
-        value=withContext(Dispatchers.IO) { Monitor.db.slots(from,until) }
-    }
-    fun choose(time:Long,done:(Long)->Unit) {
-        val cal=java.util.Calendar.getInstance()
-        if(time!=0L && time!=Long.MAX_VALUE) cal.timeInMillis=time
-        android.app.DatePickerDialog(context,{ _,year,month,day ->
-            android.app.TimePickerDialog(context,{ _,hour,minute ->
-                cal.set(year,month,day,hour,minute,0)
-                cal.set(java.util.Calendar.MILLISECOND,0)
-                done(cal.timeInMillis)
-            },cal.get(Calendar.HOUR_OF_DAY),cal.get(Calendar.MINUTE),true).show()
-        },cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show()
-    }
-    AlertDialog(onDismissRequest=dismiss,title={Text("List filters")},text={
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            TextButton({choose(from){from=it}}) {Text("From · "+if(from==0L) "Beginning" else clock(from))}
-            TextButton({choose(if(until==Long.MAX_VALUE) until else until-1){until=it+60000}}) {
-                Text("Through · "+if(until==Long.MAX_VALUE) "Latest" else clock(until-1))
-            }
-            if(from>=until) Text("Choose an end after the start.",color=muted)
-            if(choices.size>1) FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+    val choices=filterSlots(from,until,initial)
+    FilterPanel("History filters",dismiss,{from=0;until=Long.MAX_VALUE;selected=0},{
+        apply(from,until,if(choices.size>1 && selected in choices) selected else 0)
+    },from<until) {
+        FilterHeading("Time range")
+        OutlinedButton({pickTime(context,from){from=it}},Modifier.fillMaxWidth()) {
+            Text("From · "+if(from==0L) "Beginning" else clock(from))
+        }
+        OutlinedButton({pickTime(context,if(until==Long.MAX_VALUE) until else until-1){until=it+60000}},Modifier.fillMaxWidth()) {
+            Text("Through · "+if(until==Long.MAX_VALUE) "Latest" else clock(until-1))
+        }
+        if(from>=until) Text("Choose an end after the start.",color=muted)
+        if(choices.size>1) {
+            FilterHeading("SIM")
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 for(sim in listOf(0)+choices) FilterChip(selected==sim || sim==0 && selected !in choices,
                     {selected=sim},{Text(if(sim==0) "All" else "SIM $sim")})
             }
         }
-    },confirmButton={TextButton({apply(from,until,if(choices.size>1 && selected in choices) selected else 0)},enabled=from<until) {Text("Apply")}},
-        dismissButton={TextButton({apply(0,Long.MAX_VALUE,0)}) {Text("Reset")}})
+    }
 }
 
 @Composable internal fun History() {
@@ -105,8 +97,7 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
         failed=false
         list.scrollToItem(0)
         try {
-            val listing=mode=="List"
-            if(listing) {
+            run {
                 available=withContext(Dispatchers.IO) {Monitor.db.slots(startAt,endAt)}
                 if(slot!=0 && (available.size<=1 || slot !in available)) {
                     slot=0
@@ -115,8 +106,7 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
                 }
             }
             data=withContext(Dispatchers.IO) {
-                val entries=if(listing) Monitor.db.recent(minOf(before,endAt),start=startAt,slot=slot)
-                    else Monitor.db.recent(before,true)
+                val entries=Monitor.db.recent(minOf(before,endAt),mode=="Cells",startAt,slot)
                 entries.groupBy({it.first},{it.second}).toList()
             }
         } catch(e:CancellationException) { throw e }
@@ -127,16 +117,17 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
         for(name in listOf("Chart","List","Map","Cells")) FilterChip(mode==name,{cursors=longArrayOf(Long.MAX_VALUE);mode=name},{Text(name)})
 
     }
+    val screens=rememberSaveableStateHolder()
     if(mode=="Map") {
-        Column(Modifier.fillMaxSize().reveal(mode)) { Timeline(true) { _,_,_,_ -> } }
+        screens.SaveableStateProvider(mode) {
+            Column(Modifier.fillMaxSize().reveal(mode)) { Timeline(true) { _,_,_,_ -> } }
+        }
         return
     }
-    if(mode=="List" || mode=="Cells") Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-        if(mode=="List") TextButton({showFilters=true}) {
-            Text((if(startAt==0L && endAt==Long.MAX_VALUE) "All time" else "Custom range")+
-                (if(slot>0) " · SIM $slot" else "")+" · Filters ▾")
-        }
-        TextButton({cursors=longArrayOf(Long.MAX_VALUE);retry++}) { Text("Refresh") }
+    if(mode=="List" || mode=="Cells") {
+        val range=if(startAt==0L && endAt==Long.MAX_VALUE) "All time" else
+            (if(startAt==0L) "Beginning" else clock(startAt))+" – "+(if(endAt==Long.MAX_VALUE) "Latest" else clock(endAt-1))
+        FilterBar(range+if(slot>0) " · SIM $slot" else "",{showFilters=true},{cursors=longArrayOf(Long.MAX_VALUE);retry++})
     }
     if(showFilters) ListFilters(startAt,endAt,slot,available,{showFilters=false}) { a,b,sim ->
         startAt=a
@@ -147,18 +138,8 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
     }
     if(mode=="Chart") {
         Column(Modifier.fillMaxSize().reveal(mode).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            key(retry) {
-                Timeline(false,filters={ present ->
-                    if(present.size>1) Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                        for(i in 1..2) FilterChip(slots and i!=0,{slots=slots xor i},{Text("SIM $i",color=ink(i))})
-                    }
-                    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        metrics.values.forEachIndexed { i,name ->
-                            val flag=1 shl i
-                            FilterChip(enabled and flag!=0,{enabled=enabled xor flag},{Text(name.substringBefore(" ·"))})
-                        }
-                    }
-                    }) { rows,start,window,step ->
+            screens.SaveableStateProvider(mode) {
+                Timeline(false,slots=slots,enabled=enabled,options={sim,mask -> slots=sim;enabled=mask}) { rows,start,window,step ->
                     Text(clock(start)+" – "+clock(start+window.duration-1),color=muted,fontSize=12.sp)
                     val observed=remember(rows) { rows.flatMap { it.second }.map { it.optInt("slot",0) }.filter { it>0 }.toSet() }
                     val visible=observed.singleOrNull() ?: slots

@@ -1,27 +1,79 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>How mobile signals work · Signal Monitor</title>
 <style>
-body{background:#091322;color:#bacadd;font:16px/1.6 system-ui;margin:16px auto;padding:0 6px;max-width:700px}h1,h2,b{color:#eff6ff;line-height:1.2}h1{font-size:30px;margin:8px 0 22px}h2{font-size:20px;margin:0 0 12px}article{padding:18px;background:#12223a;border-radius:18px;margin-bottom:14px}small{letter-spacing:2px;color:#ffcc42}summary,a{color:#88baff;cursor:pointer}details{border-top:1px solid #25354a;padding-top:12px}summary{font-weight:600}svg{width:100%;display:block;margin:10px auto}text{font:12px system-ui;fill:#dbe6f5;text-anchor:middle}a{display:block;padding:7px 0}p:last-child{margin-bottom:0}
+body{background:#091322;color:#bacadd;font:16px/1.6 system-ui;margin:16px auto;padding:0 6px;max-width:700px}h1,h2,b{color:#eff6ff;line-height:1.2}h1{font-size:30px;margin:8px 0 22px}h2{font-size:20px;margin:0 0 12px}article{padding:18px;background:#101926;border-radius:18px;margin-bottom:14px}small{letter-spacing:2px;color:#ffcc42}summary,a{color:#69e2d0;cursor:pointer}details{border-top:1px solid #25354a;padding-top:12px}summary{font-weight:600}svg{width:100%;display:block;margin:10px auto}text{font:12px system-ui;fill:#dbe6f5;text-anchor:middle}a{display:block;padding:7px 0}p:last-child{margin-bottom:0}
+article{background:#12223a}h2{margin:6px 0 14px}h3{font-size:17px;color:#eef5ff}
+small{color:#93bdff;font-size:12px}li{margin:10px 0}ol{padding-left:22px}
+dl{margin:0}dt{color:#eef5ff;font-weight:700;margin-top:16px}dd{margin:4px 0 0}
+aside{background:#091322;padding:14px;border-radius:12px;margin:14px 0}
+details{padding:14px 0}summary,a{color:#98c4ff}summary{line-height:1.5}
+.good{color:#50dfac}.fair{color:#ffda71}.poor{color:#ff8187}
 </style>
-<small>SIGNAL MONITOR / FIELD GUIDE</small><h1>From your phone to the internet</h1>
-<article><h2>Where does a tap go?</h2>
+<small>01 / THE BASICS</small>
+<h1>How a photo reaches your phone</h1>
+<article><h2>What happens when you tap?</h2>
+<p>Imagine you are riding a bus. Wi-Fi is off. You tap a photo that your phone has never loaded. How does it reach you while you are moving?</p>
 <svg viewBox="0 0 320 95" role="img" aria-label="Radio connects your phone to a cell tower. The carrier routes data to a server.">
-<g stroke="#88baff" stroke-width="2" fill="none"><rect x="14" y="18" width="24" height="42" rx="5"/><path d="M23 54h6M92 60l12-35 12 35m-20-10 15-9m1 9-15-9M96 15q-12 12 0 23m16-23q12 12 0 23M90 9q-18 18 0 35m28-35q18 18 0 35"/><circle cx="104" cy="26" r="4"/><circle cx="202" cy="38" r="21"/><ellipse cx="202" cy="38" rx="10" ry="21"/><path d="M181 38h42M270 20h36v16h-36zM270 40h36v16h-36zM276 28h6m-6 20h6"/><path stroke="#ffcc42" stroke-dasharray="3 4" d="M43 38h34m52 0h47m52 0h38"/></g>
+<g stroke="#69e2d0" stroke-width="2" fill="none"><rect x="14" y="18" width="24" height="42" rx="5"/><path d="M23 54h6M92 60l12-35 12 35m-20-10 15-9m1 9-15-9M96 15q-12 12 0 23m16-23q12 12 0 23M90 9q-18 18 0 35m28-35q18 18 0 35"/><circle cx="104" cy="26" r="4"/><circle cx="202" cy="38" r="21"/><ellipse cx="202" cy="38" rx="10" ry="21"/><path d="M181 38h42M270 20h36v16h-36zM270 40h36v16h-36zM276 28h6m-6 20h6"/><path stroke="#ffcc42" stroke-dasharray="3 4" d="M43 38h34m52 0h47m52 0h38"/></g>
 <text x="26" y="82">Phone</text><text x="104" y="82">Cell site</text><text x="202" y="82">Carrier</text><text x="288" y="82">Server</text></svg>
-<p>Your phone sends a radio signal to a nearby base station. The carrier routes your request to a server. The reply travels back in packets. Other people share the cell’s capacity.</p>
-<details><summary>Radio, backhaul and core</summary><p>A site can serve several directional sectors and bands. The scheduler assigns time and frequency resources. Fiber or microwave links carry traffic to the core. In LTE the eNodeB connects to the EPC. In standalone 5G the gNodeB connects to the 5G core. Congestion on any segment can limit speed.</p></details></article>
-<article><h2>Is the signal strong?</h2>
-<p><b>RSRP</b> measures reference signal power. A less negative reading is stronger. Moving closer to a window can help indoors.</p>
-<svg viewBox="0 0 320 77" role="img" aria-label="Minus 80 dBm is stronger than minus 110 dBm"><defs><linearGradient id="s"><stop stop-color="#ef886b"/><stop offset=".5" stop-color="#ffcc42"/><stop offset="1" stop-color="#88baff"/></linearGradient></defs><rect x="10" y="24" width="300" height="10" rx="5" fill="url(#s)"/><g fill="white"><circle cx="60" cy="29" r="7"/><circle cx="260" cy="29" r="7"/></g><text x="60" y="56">−110 dBm</text><text x="260" y="56">−80 dBm</text><text x="60" y="13">Weaker</text><text x="260" y="13">Stronger</text></svg>
-<details><summary>dBm, dB and RSSI</summary><p>dBm expresses power relative to one milliwatt. A 10 dB increase means ten times the power. RSSI includes other signals and noise in the measurement bandwidth. In NR, SS-RSRP measures synchronization signal power. Compare like measurements on the same technology. Bars are Android’s coarse rating and can vary by carrier.</p></details></article>
-<article><h2>Why can full bars feel slow?</h2>
-<svg viewBox="0 0 320 93" role="img" aria-label="Two equally strong signals with different interference levels"><path stroke="#88baff" stroke-width="3" fill="none" d="M8 55h58V9h16v46h56m44 0h58V9h16v46h56"/><path fill="none" stroke="#ffcc42" stroke-width="2" d="M8 61l14-3 18 4 16-2 12 3 28-4 18 3 24-1M182 61l10-37 12 35 10-21 14 16 12-33 18 31 12-35 20 42 8-30 14 28"/><text x="73" y="84">Low interference</text><text x="247" y="84">High interference</text></svg>
-<p><b>RSRQ</b> helps describe quality. This app rates −10 dB or higher as good, −15 to below −10 as fair, and lower as poor. These are rough guides. Even a clean signal can share a busy cell.</p>
-<details><summary>RSRQ, SINR and CQI</summary><p>LTE RSRQ is N × RSRP / RSSI in linear units, where N counts resource blocks across the measurement bandwidth. SINR compares wanted power with interference plus noise. Higher is generally better. LTE RSSNR and NR SS-SINR describe different measurements. CQI suggests a suitable transmission format. It depends on the reporting table and radio conditions.</p></details></article>
-<article><h2>Which network am I using?</h2><p>H and H+ belong to the 3G family. LTE is commonly called 4G. NR is 5G. Android may report LTE while 5G assists. A dash means missing data. It cannot establish whether another network is available.</p>
-<details><summary>Bands, channels and handovers</summary><p>A band groups frequencies. EARFCN and NR-ARFCN identify radio channels. Bandwidth in MHz measures spectrum width. Carrier aggregation combines component carriers. Non-standalone 5G can use an LTE anchor. A handover shifts an active connection between cells. Timing advance aligns uplink arrivals and cannot pinpoint your location.</p></details></article>
-<article><h2>Try a controlled test</h2><p>Test near a window and then inside the room. Keep the same SIM, Wi-Fi state and VPN settings. Repeat at a quieter hour. If power stays strong but speed changes, congestion is one possibility.</p>
-<details><summary>Throughput, latency and sampling</summary><p>Mbps measures millions of bits per second. Divide by eight for approximate MB/s. Latency measures delay, jitter is variation in delay, and loss counts missing packets. Short HTTPS transfers include setup costs. A VPN changes the path. Android can return cached readings. Repeated values or gaps alone cannot prove an outage.</p></details></article>
+<ol>
+<li><b>Your phone asks for the photo.</b> It sends a small request by radio to an antenna serving your area. The antenna might be on a rooftop.</li>
+<li><b>Your carrier passes it on.</b> The equipment at the antenna site sends the request through the carrier’s network to a computer that holds the photo.</li>
+<li><b>The photo comes back in pieces.</b> The computer sends many small pieces of data called packets. The antenna sends them over the air. Your phone puts the pieces together and displays the photo.</li>
+<li><b>The bus keeps moving.</b> As the signal changes, the network can move your connection to another coverage area. This often happens without interrupting your download.</li>
+</ol></article>
+<article><h2>Why does the photo sometimes stall?</h2>
+<p>Think of listening to a friend in a busy café. You need their voice to be loud enough, clear above the noise, and a chance to talk.</p>
+<p><b>Strength</b> is how loudly you hear them. A concrete wall can weaken the signal reaching your phone.</p>
+<p><b>Quality</b> is how clearly you hear them. Other transmissions can make a strong signal hard to decode.</p>
+<p><b>Capacity</b> is how much data the network can carry at once. Hundreds of people leaving a concert may all want a share. You can have full bars and still wait for the photo.</p>
+<aside><b>Try it.</b> Stand by a window, then move farther inside. Watch Overview for a minute in each spot. Keep the same SIM and network type. Did strength and quality change together?</aside>
+</article>
+<small>02 / READING THE DASHBOARD</small>
+<article><h2>Which connection am I seeing?</h2>
+<dl>
+<dt>SIM, S1 and S2</dt><dd>A SIM identifies your subscription. S1 and S2 refer to SIM slots. Both can show signal even when only one carries mobile data.</dd>
+<dt>Cell and cell site</dt><dd>A cell is a radio coverage area. One site can serve several cells in different directions or on different frequencies. A cell change alone cannot tell you that you switched towers.</dd>
+<dt>3G, H+, LTE and NR</dt><dd>H and H+ are in the 3G family. LTE is commonly called 4G. NR is the radio technology for 5G. A reading tells you what Android reported. It cannot guarantee which other networks you could join here.</dd>
+<dt>Wi-Fi and VPN</dt><dd>Wi-Fi can carry the photo while both SIMs still have signal. A VPN routes traffic through another network. Check the route in Speed test before attributing a result to a SIM.</dd>
+</dl></article>
+<article><h2>Strength · RSRP</h2>
+<p>Reference signal received power tells you how strongly your phone receives a known signal from the cell. It is measured in dBm. With negative numbers, closer to zero is stronger.</p>
+<svg viewBox="0 0 320 77" role="img" aria-label="Minus 80 dBm is stronger than minus 110 dBm"><defs><linearGradient id="s"><stop stop-color="#ef886b"/><stop offset=".5" stop-color="#ffcc42"/><stop offset="1" stop-color="#69e2d0"/></linearGradient></defs><rect x="10" y="24" width="300" height="10" rx="5" fill="url(#s)"/><g fill="white"><circle cx="60" cy="29" r="7"/><circle cx="260" cy="29" r="7"/></g><text x="60" y="56">−110 dBm</text><text x="260" y="56">−80 dBm</text><text x="60" y="13">Weaker</text><text x="260" y="13">Stronger</text></svg>
+<p>If you move from −110 to −80 dBm, the signal is stronger. That alone cannot predict the download speed.</p></article>
+<article><h2>Quality · RSRQ and SINR</h2>
+<svg viewBox="0 0 320 93" role="img" aria-label="Two equally strong signals with different interference levels"><path stroke="#69e2d0" stroke-width="3" fill="none" d="M8 55h58V9h16v46h56m44 0h58V9h16v46h56"/><path fill="none" stroke="#ffcc42" stroke-width="2" d="M8 61l14-3 18 4 16-2 12 3 28-4 18 3 24-1M182 61l10-37 12 35 10-21 14 16 12-33 18 31 12-35 20 42 8-30 14 28"/><text x="73" y="84">Low interference</text><text x="247" y="84">High interference</text></svg>
+<p><b>RSRQ</b> compares the reference signal with total received power across the measured radio channel. Higher values generally mean better quality.</p>
+<aside><b>How this app colors the map</b><br>
+<span class="good">● Good</span> &nbsp; −10 dB or higher<br>
+<span class="fair">● Fair</span> &nbsp; −15 to below −10 dB<br>
+<span class="poor">● Poor</span> &nbsp; Below −15 dB<br>
+● Gray &nbsp; No usable quality reading</aside>
+<p>These are display guidelines. Carriers may use different thresholds for bars. A red × indicates no service or emergency service only.</p>
+<p><b>SINR</b> compares the wanted signal with interference and noise. Higher is usually clearer. LTE may show a related reading called RSSNR.</p>
+</article>
+<article><h2>Read a trip in History</h2>
+<p>Pick a day in <b>History → Map</b>. Follow the arrows from earlier to later readings. The left half is S1 and the right half is S2. A single SIM fills the circle. The carrier names below the map belong to the selected point.</p>
+<p>Tap a dot for its time and readings. A violet arc marks an observed cell change. A missing stretch means the app could not establish a continuous route. A missing reading by itself does not prove an outage.</p>
+<aside><b>Example</b><br>At 08:10, S1 reads −82 dBm and −9 dB. At 08:15 it reads −82 dBm and −17 dB. The power stayed the same while quality dropped from green to red. Interference or increased activity could explain this. The readings alone cannot identify the cause.</aside>
+</article>
+<article><h2>Speed and response time</h2>
+<dl><dt>Download and upload · Mbps</dt><dd>How much data arrives or leaves each second. At a steady 40 megabits per second, a 10 megabyte photo would take roughly two seconds before overhead.</dd>
+<dt>HTTPS time · ms</dt><dd>How long a small web request takes. Shorter is better for responsive browsing. It includes work beyond the radio link.</dd>
+<dt>Variation · ms</dt><dd>How much the request times change between probes. A large variation can make the connection feel inconsistent.</dd></dl>
+<p>Repeat the same test at a quieter hour. If speed improves while the signal stays similar, shared capacity is one possible reason.</p></article>
+<small>03 / TECHNICAL DETAILS</small>
+<article><h2>Inside the radio link</h2>
+<p>Start with the serving cell, then look at its measurements and how the network shares capacity.</p>
+<details><summary>From antenna to carrier core</summary><p>The base station schedules radio resources. Backhaul, often fiber or microwave, connects the site to the rest of the operator network. In LTE an eNodeB connects to the Evolved Packet Core. In standalone 5G a gNodeB connects to the 5G core. Non-standalone 5G can use LTE as an anchor, so an LTE reading may coexist with an NR connection.</p></details>
+<details><summary>Bands, channels and bandwidth</summary><p>A band defines a frequency range. EARFCN and NR-ARFCN are numbers used to locate radio frequencies. Channel bandwidth in MHz describes the width of a channel. Carrier aggregation combines component carriers. The bandwidth reported for one component may be smaller than the total in use.</p></details>
+<details><summary>Cell identity and handover</summary><p>A physical cell ID (PCI) can be reused. A full cell identity with network context is more useful for tracking changes. During an active connection the network can hand the device over. When idle the phone can reselect a cell. A periodic log sees only the identities at sample times, so it cannot reliably distinguish these events or locate the tower.</p></details>
+<details><summary>dB, dBm and the LTE quality calculation</summary><p>dBm is power relative to one milliwatt. dB expresses a ratio. An increase of 10 dB means ten times the power. RSSI includes total received power in the measurement bandwidth, including interference and noise.</p>
+<p>In linear power units, LTE RSRQ = N × RSRP / RSSI. N is the number of resource blocks in the RSSI measurement bandwidth. Convert the ratio to dB with 10 × log₁₀. Use measurements from the same resources.</p>
+<p>For example, if RSSI doubles while N and RSRP stay fixed, the ratio halves and RSRQ falls by about 3 dB.</p></details>
+<details><summary>5G measurements and channel feedback</summary><p>SS-RSRP, SS-RSRQ and SS-SINR use synchronization signal resources. CSI measurements use channel state information reference signals. Keep the measurement family consistent when reviewing trends.</p><p>CQI is feedback that helps the network select a coding and modulation scheme. Usable throughput also depends on assigned resources, retransmissions and the path beyond the site.</p></details>
+<details><summary>Timing advance and sampling limits</summary><p>Timing advance adjusts uplink transmission timing so signals arrive aligned. It cannot give a precise distance to a site. Android may repeat cached measurements. A one-second dashboard refresh does not guarantee a new modem reading each second.</p><p>Grouped views show a real reading from each interval. A short outage can fall between displayed points. Check the list or choose a shorter range for detail.</p></details>
+</article>
 <article><h2>Further reading</h2>
 <a href="https://developer.android.com/reference/android/telephony/CellSignalStrengthLte">Android · LTE measurements ↗</a>
 <a href="https://developer.android.com/reference/android/telephony/CellSignalStrengthNr">Android · 5G NR measurements ↗</a>

@@ -39,7 +39,7 @@ import java.text.DateFormat
 
 internal val carbonBlue=Color(0xff88baff)
 internal val muted=Color(0xffafc0d4)
-private val panel=Color(0xff12223a)
+internal val panel=Color(0xff12223a)
 internal fun ink(slot:Int)=if(slot==1) Color(0xffffcc42) else Color(0xff70bcff)
 internal fun clock(t:Long)=DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.MEDIUM).format(java.util.Date(t))
 

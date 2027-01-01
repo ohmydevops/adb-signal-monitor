@@ -1,1 +1,1 @@
-Follow route direction at everyday zoom levels. Arrows follow recording times and stop at gaps. The legend identifies each SIM by its recorded carrier. Zoom in to see S1 and S2 inside the markers.
+History now uses a consistent filter panel with Apply, Cancel and Reset. Filter cell changes by time or SIM. Learn follows a photo from phone to server, explains the readings and offers a deeper radio guide.

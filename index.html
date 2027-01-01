@@ -162,8 +162,8 @@ canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Aria
 <article class=panel id=learn hidden>
 <small class=eyebrow>FIELD GUIDE &nbsp; / &nbsp; MOBILE DATA</small>
 <a href="https://ohmydevops.github.io/adb-signal-monitor/learn.html" target="_blank" rel="noopener">Illustrated guide and technical references ↗</a>
-<h2>How does a page reach your phone?</h2>
-<p>Follow a request over 4G LTE. Choose a stop to see what happens there.</p>
+<h2>1 · How does a photo reach your phone?</h2>
+<p>Imagine tapping a photo on the bus with Wi-Fi off. Your phone asks a nearby cell site for the photo. The carrier passes the request to a server. The reply comes back in small pieces called packets. Your phone puts them together. Choose a stop to follow the trip.</p>
 <div class=journey>
 <svg viewBox="0 0 800 178" role="img" aria-label="Your phone communicates by radio with a cell site. The site connects to the operator’s core and onward to an internet server.">
 <defs>
@@ -205,9 +205,12 @@ canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Aria
 <input id=exampleQ type=range min=-20 max=-3 value=-13 step=1 aria-label="Example LTE RSRQ in dB">
 <div class=row><small>−20 · Poor</small><small>−15 · Fair</small><small>−10 · Good</small><small>−3</small></div>
 <p id=exampleText></p></div>
-<h3>Read your dashboard</h3>
+<h3>2 · Read your dashboard</h3>
 <p>Use these LTE ranges as a guide. Higher RSRP, RSRQ and RSSNR are generally better. RSSI can also rise with interference.</p>
 <div id=terms></div>
+<h3>3 · Inside the radio link</h3>
+<p>One site can serve several cells on different frequencies. The base station schedules radio resources for connected phones. Fiber or microwave links carry packets to the carrier’s core network. A cell change may happen at the same site.</p>
+<p>In linear units, LTE RSRQ = N × RSRP / RSSI. N counts resource blocks in the measured bandwidth. If total received power doubles while reference power and N stay fixed, quality falls by about 3 dB.</p>
 <p class=refs>Further reading · <a href="https://developer.android.com/reference/android/telephony/CellSignalStrengthLte">Android LTE measurements</a> · <a href="https://wiki.teltonika-networks.com/view/Mobile_Signal_Strength_Recommendations">Signal quality guide</a></p>
 </article>
 <style>
@@ -492,10 +495,10 @@ async function refreshPhones(){
 }
 const el=id=>document.getElementById(id),colors=['#ffcc42','#42d9da'],bars=n=>[1,2,3,4].map(j=>'<i style="height:'+(4+j*4)+'px;opacity:'+(j<=n?1:.2)+'"></i>').join(''),fmt=n=>n??'—'
 const stages=[
- 'You tap a link. Your phone sends small packets over radio to a nearby cell site. The green dots show the request. The gold dots show the reply.',
+ 'You tap a photo. Your phone sends small packets over radio to a nearby cell site. The green dots show the request. The gold dots show the reply.',
  'A cell is an area served by a radio. One tower can host several cells. The base station shares radio time and frequencies among nearby phones, then forwards packets over fiber or microwave.',
  'Your SIM identifies your subscription. The operator’s core network checks access and routes packets toward the internet. As you move, the network can hand your connection to another cell.',
- 'A server receives your request and sends back the page in packets. Your phone puts them together. Downloads travel toward you, while uploads travel away from you.'
+ 'A server receives your request and sends back the photo in packets. Your phone puts them together. Downloads travel toward you, while uploads travel away from you.'
 ]
 const stops=[...el('stops').children]
 stops.forEach((button,i)=>button.onclick=()=>{

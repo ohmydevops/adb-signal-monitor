@@ -151,7 +151,7 @@ class Archive(c:Context):SQLiteOpenHelper(c,"monitor.db",null,1) {
         }
 
     fun recent(before:Long,changesOnly:Boolean=false,start:Long=0,slot:Int=0):List<Pair<Long,JSONObject>> {
-        val filter=if(slot>0) "AND slot=$slot" else if(changesOnly) """AND slot>0 AND instr(data,'"previousCell":')>0""" else ""
+        val filter=(if(slot>0) "AND slot=$slot " else "") + if(changesOnly) """AND slot>0 AND instr(data,'"previousCell":')>0""" else ""
         return readableDatabase.rawQuery("""SELECT time,data FROM history WHERE time IN
             (SELECT DISTINCT time FROM history WHERE time>=? AND time<? $filter ORDER BY time DESC LIMIT 61)
             $filter ORDER BY time DESC,slot ASC""",arrayOf(start.toString(),before.toString())).use {
