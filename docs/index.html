@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signal Monitor · Native Android app and ADB desktop dashboard</title>
-<meta name="description" content="Track signal quality and speed directly on Android without ADB, or connect your phone to a Windows, macOS or Linux computer via ADB over USB or Wi-Fi.">
+<meta name="description" content="Track signal quality and speed directly on Android, or connect your phone to a Windows, macOS or Linux computer via ADB over USB or Wi-Fi.">
 <link rel="canonical" href="https://ohmydevops.github.io/adb-signal-monitor/">
 <link rel="icon" href="icon.png">
 <meta name="theme-color" content="#f8f8f4">
@@ -8,7 +8,7 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:site_name" content="Signal Monitor">
 <meta property="og:title" content="Signal Monitor · Android and desktop">
-<meta property="og:description" content="Track signal quality and speed directly on Android without ADB, or connect your phone to a Windows, macOS or Linux computer via ADB over USB or Wi-Fi.">
+<meta property="og:description" content="Track signal quality and speed directly on Android, or connect your phone to a Windows, macOS or Linux computer via ADB over USB or Wi-Fi.">
 <meta property="og:url" content="https://ohmydevops.github.io/adb-signal-monitor/">
 <meta property="og:image" content="https://ohmydevops.github.io/adb-signal-monitor/social.png">
 <meta property="og:image:type" content="image/png">
@@ -17,7 +17,7 @@
 <meta property="og:image:alt" content="Signal Monitor with illustrative Irancell and Hamrah Aval readings">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Signal Monitor">
-<meta name="twitter:description" content="Track signal quality and speed directly on Android without ADB, or connect your phone to a Windows, macOS or Linux computer via ADB over USB or Wi-Fi.">
+<meta name="twitter:description" content="Track signal quality and speed directly on Android, or connect your phone to a Windows, macOS or Linux computer via ADB over USB or Wi-Fi.">
 <meta name="twitter:image" content="https://ohmydevops.github.io/adb-signal-monitor/social.png">
 <meta name="twitter:image:alt" content="Live Android dashboard with illustrative signal and device metrics">
 <script type="application/ld+json">
@@ -31,13 +31,15 @@
 <div class="top"><strong>Signal strength <small>LTE · RSRP (dBm)</small></strong>
 <button id="pause">Pause</button></div>
 <div id="phones"></div>
-<canvas aria-label="Simulated signal strength over the last minute"></canvas>
+<div id="plot"><div><div id="simValues"></div>
+<canvas aria-label="Simulated signal strength over the last minute"></canvas></div>
+<aside id="handset" hidden><time></time><strong></strong><dl></dl></aside></div>
 <div class="top"><span id="badge">Simulated demo</span><button id="all" aria-pressed="true">All phones</button></div>
 </section>
 <img id="preview" src="all-phones.png" alt="Three phones with simulated signal data">
 <script src="demo.js"></script>
 <div class="choices">
-<article class="edition"><h2>Android app <small>No ADB needed</small></h2>
+<article class="edition"><h2>Android app</h2>
 <p>Track signal, record in the background and test your speed on Android.</p>
 <nav><a class=cta href="https://github.com/ohmydevops/adb-signal-monitor/releases/latest/download/SignalMonitor.apk">Download APK ↓</a><a href="android.html">Read more →</a></nav></article>
 <article class="edition desktop"><h2>Desktop dashboard <small>Requires ADB</small></h2>
@@ -48,6 +50,5 @@
   <nav aria-label="Resources">
     <a href="learn.html">Learn about signals</a>
     <a href="https://developer.android.com/tools/adb">ADB guide ↗</a>
-    <a href="https://github.com/ohmydevops/adb-signal-monitor">GitHub ↗</a>
   </nav>
 </footer></html>

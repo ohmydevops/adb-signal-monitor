@@ -6,5 +6,6 @@
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
 <application android:label="Signal Monitor Probe" android:debuggable="true" android:allowBackup="false" android:theme="@android:style/Theme.Material.Dialog.NoActionBar">
+<provider android:name=".RouteProvider" android:authorities="local.signalmonitor.probe.route" android:exported="true" android:permission="android.permission.DUMP"/>
 <service android:foregroundServiceType="dataSync" android:name=".Probe" android:exported="true" android:permission="android.permission.DUMP"/>
 </application></manifest>

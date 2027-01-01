@@ -85,3 +85,24 @@ canvas{display:block;width:100%;height:clamp(180px,24vh,300px);margin:10px 0}
  .top{flex-wrap:wrap}
  #prompt{font-size:13px;padding:12px}
 }
+#demo .focus{display:grid;grid-template-columns:minmax(0,1fr) 208px;gap:24px;align-items:center;margin:22px 0}
+.focus canvas{height:235px}
+#simValues{display:flex;margin-bottom:18px}
+#simValues div{flex:1;display:grid;gap:4px;padding-left:16px;border-left:1px solid #263448;font-size:14px}
+#simValues b{font-size:28px;line-height:1.2;color:#eef5ff}
+#simValues:empty{display:none}
+#handset{border:3px solid #677284;border-radius:27px;box-shadow:inset 0 0 0 5px #03060b,0 12px 24px #0006;text-align:center;padding:14px;font-size:13px;background:radial-gradient(circle at 50% 15px,#040812 4px,transparent 5px),radial-gradient(ellipse at 130% 46%,#162540 29%,var(--accent) 48%,transparent 50%),linear-gradient(36deg,#081224 40%,#295277)}
+#handset time{display:block;font-size:32px;letter-spacing:-1px;font-weight:700;margin-top:12px}
+#handset dl{background:#081322ed;border:1px solid #ffffff25;border-radius:14px;margin:16px 0 2px;padding:12px;display:grid;grid-template-columns:auto 1fr;gap:12px 4px;font-size:12px}
+#handset dt{text-align:left;color:#b7cce4}
+#handset dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#handset meter{grid-column:1/-1;width:100%;height:8px;margin-top:-8px}
+#handset meter::-webkit-meter-bar{background:#26384d;border:0}
+#handset meter::-webkit-meter-optimum-value{background:var(--accent)}
+@media(max-width:680px){
+ #demo .focus{grid-template-columns:100%;gap:10px}
+ #handset{width:208px;justify-self:center}
+ #simValues div{padding-left:6px;font-size:12px}
+ #simValues b{font-size:19px}
+ .focus canvas{height:180px}
+}

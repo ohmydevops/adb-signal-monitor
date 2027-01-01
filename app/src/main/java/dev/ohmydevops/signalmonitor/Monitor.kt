@@ -135,8 +135,17 @@ fun speed(c:Context):JSONObject {
                 override fun write(b:ByteArray,off:Int,len:Int) {}
             }) }
             check((upload || bytes==size.toLong()) && net==cm.activeNetwork && label==route(c,net))
-            return size*8000.0/(System.nanoTime()-start)
+            val elapsed=System.nanoTime()-start
+            return if(size==0) elapsed/1e6 else size*8000.0/elapsed
         } finally { h.disconnect() }
     }
-    return JSONObject().put("network",label).put("downMbps",transfer(4000000,false)).put("upMbps",transfer(1000000,true))
+    val times=List(5) {
+        try { transfer(0,false) } catch(_:java.io.IOException) { null }
+    }.filterNotNull()
+    check(times.size>=2)
+    val sorted=times.sorted()
+    val median=(sorted[(times.size-1)/2]+sorted[times.size/2])/2
+    val variation=times.zipWithNext { a,b -> kotlin.math.abs(b-a) }.average()
+    return JSONObject().put("responses",times.size).put("httpsMs",median)
+        .put("variationMs",variation).put("network",label).put("downMbps",transfer(4000000,false)).put("upMbps",transfer(1000000,true))
 }

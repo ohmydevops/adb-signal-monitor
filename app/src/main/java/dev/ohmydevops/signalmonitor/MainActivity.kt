@@ -1,7 +1,14 @@
 package dev.ohmydevops.signalmonitor
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import android.Manifest.permission.*
 import android.app.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.clipToBounds
 import android.content.*
 import android.net.ConnectivityManager
 import android.os.*
@@ -27,10 +34,10 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.text.DateFormat
 
-internal val mint=Color(0xff69e2d0)
+internal val carbonBlue=Color(0xff88baff)
 internal val muted=Color(0xffafc0d4)
-private val panel=Color(0xff101926)
-internal fun ink(slot:Int)=if(slot==1) Color(0xffffcc42) else Color(0xff42d9da)
+private val panel=Color(0xff12223a)
+internal fun ink(slot:Int)=if(slot==1) Color(0xffffcc42) else Color(0xff70bcff)
 internal fun clock(t:Long)=DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.MEDIUM).format(java.util.Date(t))
 
 class MainActivity:ComponentActivity() {
@@ -39,7 +46,7 @@ class MainActivity:ComponentActivity() {
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
         setContent {
-            MaterialTheme(colorScheme=darkColorScheme(primary=mint,background=Color(0xff090e16),surface=panel)) {
+            MaterialTheme(colorScheme=darkColorScheme(primary=carbonBlue,onPrimary=Color(0xff08234a),secondaryContainer=Color(0xff244577),onSecondaryContainer=Color.White,surfaceContainer=panel,background=Color(0xff091322),surface=panel)) {
                 Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) { Dashboard() }
             }
         }
@@ -76,7 +83,7 @@ class MainActivity:ComponentActivity() {
         ModalDrawerSheet(drawerContainerColor=panel) {
             Text("Signal Monitor",Modifier.padding(24.dp),fontWeight=FontWeight.Bold,fontSize=22.sp)
             tabs.forEachIndexed { i,t ->
-                NavigationDrawerItem(icon={MenuIcon(i,if(tab==i) mint else muted)},label={Text(t)},selected=tab==i,
+                NavigationDrawerItem(icon={MenuIcon(i,if(tab==i) carbonBlue else muted)},label={Text(t)},selected=tab==i,
                     modifier=Modifier.padding(horizontal=12.dp,vertical=2.dp),
                     onClick={tab=i; scope.launch { drawer.close() }})
             }
@@ -86,11 +93,11 @@ class MainActivity:ComponentActivity() {
         Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
             IconButton({scope.launch { drawer.open() }},Modifier.semantics { contentDescription="Open menu" }) {
                 Canvas(Modifier.size(22.dp)) {
-                    for(y in listOf(.2f,.5f,.8f)) drawLine(mint,Offset(0f,size.height*y),Offset(size.width,size.height*y),2.dp.toPx())
+                    for(y in listOf(.2f,.5f,.8f)) drawLine(carbonBlue,Offset(0f,size.height*y),Offset(size.width,size.height*y),2.dp.toPx())
                 }
             }
             Text(if(tab==0) "Signal Monitor" else tabs[tab],Modifier.weight(1f),fontSize=21.sp,fontWeight=FontWeight.Bold)
-            Text(when { last==null -> "Loading"; last.error!=null -> "No data"; recording -> "● Recording"; else -> "● Live" },color=mint)
+            Text(when { last==null -> "Loading"; last.error!=null -> "No data"; recording -> "● Recording"; else -> "● Live" },color=carbonBlue)
         }
         if(tab==5) Guide() else if(tab==2) History() else
         key(tab) {
@@ -175,11 +182,17 @@ class MainActivity:ComponentActivity() {
             }
         }
         val values=points.flatMap { it.sims }.mapNotNull { it.power }
-        val floor=(values.minOrNull()?:-100)-5
-        val ceil=(values.maxOrNull()?:-75)+5
+        val floor=Math.floorDiv((values.minOrNull()?:-100)-4,10)*10
+        val ceil=Math.floorDiv((values.maxOrNull()?:-75)+13,10)*10
         if(values.isNotEmpty()) {
             Text("$ceil dBm",color=muted,fontSize=12.sp)
-            Canvas(Modifier.fillMaxWidth().height(130.dp)) {
+            val scroll=remember { Animatable(0f) }
+            LaunchedEffect(last.time) {
+                scroll.snapTo(0f)
+                scroll.animateTo(1000f,tween(1000,easing=LinearEasing))
+            }
+            Canvas(Modifier.fillMaxWidth().height(158.dp).clipToBounds()) {
+                val inset=6.dp.toPx()
                 repeat(5) { val y=size.height*it/4; drawLine(muted.copy(alpha=.16f),Offset(0f,y),Offset(size.width,y)) }
                 last.sims.forEach { s ->
                     var prev:Offset?=null
@@ -187,9 +200,10 @@ class MainActivity:ComponentActivity() {
                     for(p in points) {
                         val v=p.sims.find { it.slot==s.slot && it.name==s.name && it.radio==s.radio }?.power
                         if(v==null) { prev=null; continue }
-                        val xy=Offset(size.width*(1-(last.time-p.time)/60000f),size.height*(ceil-v)/(ceil-floor))
-                        if(p.time-time<9000) prev?.let { drawLine(ink(s.slot),it,xy,2.dp.toPx()) }
-                        drawCircle(ink(s.slot),if(p==last) 4.dp.toPx() else 2.dp.toPx(),xy)
+                        val xy=Offset((size.width-inset)*(1-(last.time-p.time+scroll.value)/60000f),size.height*(ceil-v)/(ceil-floor))
+                        if(p.time-time<3500) prev?.let { drawLine(ink(s.slot),it,xy,2.dp.toPx()) }
+                        if(p==last) drawCircle(ink(s.slot).copy(alpha=.22f),6.dp.toPx(),xy)
+                        drawCircle(ink(s.slot),if(p==last) 3.5.dp.toPx() else 1.dp.toPx(),xy)
                         prev=xy
                         time=p.time
                     }
@@ -207,7 +221,7 @@ class MainActivity:ComponentActivity() {
     val ram=ActivityManager.MemoryInfo().also { c.getSystemService(ActivityManager::class.java)?.getMemoryInfo(it) }
     val disk=StatFs(c.filesDir.path)
     Panel(Build.MODEL) {
-        Meter("RAM",ram.totalMem,ram.availMem,mint)
+        Meter("RAM",ram.totalMem,ram.availMem,carbonBlue)
         Meter("Storage",disk.totalBytes,disk.availableBytes,Color(0xff9baeff))
         HorizontalDivider(color=muted.copy(alpha=.16f))
         Line("CPU",if(Build.VERSION.SDK_INT>=31 && Build.SOC_MODEL!=Build.UNKNOWN) Build.SOC_MODEL else Build.SUPPORTED_ABIS.firstOrNull())
@@ -243,24 +257,79 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
     val c=LocalContext.current
     val scope=rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    var status by rememberSaveable { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var info by remember { mutableStateOf(Connection()) }
+    var reveal by remember { mutableStateOf(false) }
+    var denied by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<JSONObject?>(null) }
+    val owner=LocalLifecycleOwner.current
+    val ask=rememberLauncherForActivityResult(RequestPermission()) { allowed ->
+        reveal=allowed && c.checkSelfPermission(READ_PHONE_NUMBERS)==0
+        denied=!allowed
+    }
+    LaunchedEffect(owner,reveal) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                while(isActive) {
+                    info=withContext(Dispatchers.IO) { connection(c,reveal) }
+                    delay(1000)
+                }
+            } finally {
+                info=Connection()
+            }
+        }
+    }
+    Panel("Current connection") {
+        Line("App route",info.path)
+        Line("VPN on this route",info.vpn)
+        Line("Internet access",info.access)
+        Line("Metered",info.metered)
+        Line(if(Build.VERSION.SDK_INT>=30) "Active data SIM" else "Preferred data SIM",info.sim)
+        if(c.checkSelfPermission(READ_PHONE_STATE)!=0) {
+            TextButton({ask.launch(READ_PHONE_STATE)}) { Text("Allow SIM access") }
+        } else if(info.sim!="Unavailable") {
+            if(info.path!="Mobile data") Text("The data SIM may differ from the current internet route.",color=muted)
+            if(reveal) Line("Reported number",info.number ?: "Unavailable")
+            TextButton({
+                if(reveal) reveal=false
+                else if(c.checkSelfPermission(READ_PHONE_NUMBERS)==0) reveal=true
+                else ask.launch(READ_PHONE_NUMBERS)
+            }) { Text(if(reveal) "Hide number" else "Show SIM number") }
+        }
+        if(denied) Text("Permission denied. You can still run a speed test.",color=muted)
+        info.radio?.let {
+            Line("Mobile network",it.radio)
+            it.power?.let { v -> Line("RSRP","$v dBm") }
+            it.qualityDb?.let { v -> Line("RSRQ","$v dB") }
+            it.noise?.let { v -> Line(if(it.radio=="5G NR") "SINR" else "RSSNR","$v dB") }
+        }
+    }
     Panel("Internet speed") {
         Text("Tests the current Android network with Cloudflare. Uses about 5 MB. To change SIM, select it in Android settings and turn off Wi-Fi.",color=muted)
-        Line("Current route",route(c,c.getSystemService(ConnectivityManager::class.java)?.activeNetwork))
+
         Button({
             busy=true
+            result=null
             status="Testing…"
             scope.launch {
-                status=runCatching { withContext(Dispatchers.IO) {
-                    val result=speed(c)
-                    Monitor.db.save(System.currentTimeMillis(),0,result)
-                    summary(result)
-                } }.getOrDefault("Test or save failed. Check your connection and retry.")
+                result=runCatching { withContext(Dispatchers.IO) {
+                    speed(c).also { Monitor.db.save(System.currentTimeMillis(),0,it) }
+                } }.getOrNull()
+                status=if(result==null) "Test interrupted or save failed. Check your route and retry." else ""
                 busy=false
             }
         },enabled=!busy) { Text("Run speed test") }
         if(busy) LinearProgressIndicator()
-        Text(status)
+        if(status.isNotEmpty()) Text(status)
+        result?.let { r ->
+            Line("Tested route",r.getString("network"))
+            Line("Download","%.2f Mbps".format(r.getDouble("downMbps")))
+            Line("Upload","%.2f Mbps".format(r.getDouble("upMbps")))
+            Line("Median HTTPS time","%.0f ms".format(r.getDouble("httpsMs")))
+            Line("Mean time variation","%.1f ms".format(r.getDouble("variationMs")))
+            Line("HTTPS responses","${r.getInt("responses")} / 5")
+            Text("Lower times and less variation mean more consistent responses. HTTPS timings include connection overhead.",color=muted)
+        }
     }
 }
 
@@ -284,7 +353,7 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
             },enabled=ready||recording)
         }
         Text("Off by default. When on, recording continues after you leave the app. Stop from the notification. Sleep may delay readings. Recording uses battery and storage.",color=muted)
-        if(!ready) Text("Allow phone access and check your SIM in Overview.",color=mint)
+        if(!ready) Text("Allow phone access and check your SIM in Overview.",color=carbonBlue)
     }
     var days by rememberSaveable { mutableStateOf(prefs.getInt("days",30).toString()) }
     var clear by remember { mutableStateOf(false) }
@@ -316,7 +385,7 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
         OutlinedButton({export.launch("signal-history.json")}) { Text("Export JSON") }
         TextButton({clear=true}) { Text("Clear history",color=Color(0xffff9999)) }
     }
-    Text(message,color=mint)
+    Text(message,color=carbonBlue)
     if(clear) AlertDialog(onDismissRequest={clear=false},title={Text("Delete all readings and tests?")},
         text={Text("This cannot be undone. New readings will continue.")},
         confirmButton={TextButton({clear=false; runTask { Monitor.db.clear(); Monitor.samples.value=emptyList() }}) {Text("Delete")}},

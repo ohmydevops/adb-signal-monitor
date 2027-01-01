@@ -9,3 +9,4 @@ Use the desktop overview as reference. MainActivity.kt defines shared dark Mater
 Desktop discovery groups USB and Wi-Fi by hashed phone identity. Keep legacy history separate. Use synthetic fixtures for multi-device screenshots. Android History pages are grouped by timestamp. Drawer opening is button-only.
 
 Pages uses a synthetic three-phone demo and separate Android and desktop guides. Keep SignalMonitor.apk alongside the versioned signed APK in each release for direct downloads.
+Android 1.3 uses carbon blue surfaces. Speed test polls only while resumed. Keep phone numbers out of persistence and exports.

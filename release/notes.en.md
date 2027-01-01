@@ -1,1 +1,1 @@
-Browse history by page, switch between lists and charts, and toggle individual measurements and SIMs. The menu now opens only from its button.
+Track the current internet route, VPN and data SIM. Check HTTPS response times and variation alongside download and upload speeds. A carbon blue theme improves contrast. Showing a SIM number is optional.

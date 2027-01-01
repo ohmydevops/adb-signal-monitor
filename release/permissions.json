@@ -1,6 +1,7 @@
 {
   "${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION": "AndroidX uses this app-specific permission for non-exported broadcast receivers.",
   "android.permission.READ_PHONE_STATE": "Read signal and carrier per active SIM.",
+  "android.permission.READ_PHONE_NUMBERS": "Show the Android-reported data SIM number only on request, without saving or exporting it.",
   "android.permission.INTERNET": "Run a user-requested speed test.",
   "android.permission.ACCESS_NETWORK_STATE": "Identify the network used for a speed test.",
   "android.permission.FOREGROUND_SERVICE": "Optional continuous signal logging.",

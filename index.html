@@ -119,11 +119,12 @@ canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Aria
 <article class=panel id=speed>
 <h3>Internet speed</h3>
 <p>Runs on your phone · About 5 MB per test</p>
+<p id="connectionInfo"></p>
 <label for=route>Test connection</label>
 <div class=controls><select id=route><option value="-2">Phone default</option><option value="-1">Wi-Fi only</option><option value="0">SIM 1</option><option value="1">SIM 2</option></select><button id=run class=primary disabled>Start test</button></div>
 <p id=routeHint></p>
 <div id=speedLoad hidden aria-label="Testing connection"><span></span><span></span><span></span></div><div id=reading hidden></div><p id=result role=status></p>
-<details><summary>How the test works</summary><p>Cloudflare receives a 4 MB download request and a 1 MB upload from the phone. Speeds include connection overhead. HTTPS time measures the first request, including setup. It is not a ping. Short tests may vary.</p></details>
+<details><summary>How the test works</summary><p>Cloudflare receives a 4 MB download request and a 1 MB upload from the phone. Speeds include connection overhead. HTTPS time includes setup. Updated probes show the median of five requests. It is not a ping. Short tests may vary.</p></details>
 <details><summary>Previous results</summary><div class=scroll><table><thead><tr><th>Time</th><th>Route</th><th>Down Mbps</th><th>Up Mbps</th><th>HTTPS ms</th></tr></thead><tbody id=tests></tbody></table></div></details></article>
 <article class=panel id=settings>
 <div class=row><h3>History &amp; storage</h3><small id=current></small></div>
@@ -358,8 +359,10 @@ function fleetMode(){
 function drawFleet(){
  const canvas=el('allTrend'),w=canvas.clientWidth,h=canvas.clientHeight,z=devicePixelRatio
  if(!w||!h)return
- canvas.width=w*z;canvas.height=h*z
- const ctx=canvas.getContext('2d');ctx.scale(z,z)
+ if(canvas.width!==Math.round(w*z)||canvas.height!==Math.round(h*z)){
+   canvas.width=Math.round(w*z);canvas.height=Math.round(h*z)
+ }
+ const ctx=canvas.getContext('2d');ctx.setTransform(z,0,0,z,0,0);ctx.clearRect(0,0,w,h)
  const end=Date.now()/1000
  const lines=knownPhones.filter(p=>p.attached).flatMap((p,i)=>p.signals.map(([name],slot)=>({
   color:colorFor(i,slot),points:(p.series||[]).filter(a=>end-a[0]<=60).map(a=>[a[0],a[slot+1]])
@@ -662,7 +665,7 @@ el('trend').onpointerleave=()=>{inspectX=null;draw()}
 function draw(){
  const now=Date.now()/1000
  if(live&&now-last>5)render(null,'No fresh readings. Check the phone connection.')
- samples=samples.filter(a=>(live?last:now)-a.t<=60)
+ samples=samples.filter(a=>now-a.t<=60)
  if(document.querySelector('main').hidden||document.hidden)return
  el('clock').textContent=new Date().toTimeString().slice(0,5)
  el('stamp').textContent=last?'Updated '+new Date(last*1000).toLocaleTimeString('en-GB'):'Waiting for phone'
@@ -671,7 +674,7 @@ function draw(){
    canvas.width=Math.round(w*z);canvas.height=Math.round(h*z)
  }
  ctx.setTransform(z,0,0,z,0,0);ctx.clearRect(0,0,w,h)
- const end=live?last:now
+ const end=now
  const span=60
  const left=38,right=w-12,bottom=h-32
  const values=samples.flatMap(a=>a.s.map(sim=>sim[2])).filter(Number.isFinite)
@@ -712,7 +715,7 @@ function draw(){
    }
    const v=samples.at(-1)?.s[i][2]
    if(!live||v==null)return
-   dot(right,y(v),9,c+'30');dot(right,y(v),5,'#101926');dot(right,y(v),3.5,c)
+   dot(x(samples.at(-1).t),y(v),9,c+'30');dot(x(samples.at(-1).t),y(v),5,'#101926');dot(x(samples.at(-1).t),y(v),3.5,c)
  })
  if(inspectX===null||!samples.length)return
  const point=samples.reduce((a,b)=>Math.abs(x(a.t)-inspectX)<Math.abs(x(b.t)-inspectX)?a:b)
@@ -802,7 +805,12 @@ async function tick(){
  busy(el('radios'),false)
  setTimeout(tick,900)
 }
-render(null);tick();setInterval(draw,250)
+render(null);tick();watchRoute()
+setInterval(()=>{
+ if(document.hidden)return
+ if(document.body.classList.contains('groupView'))drawFleet()
+ else draw()
+},matchMedia('(prefers-reduced-motion: reduce)').matches?1000:50)
 function networkLabel(n){
  const rat=n?.registered
  if(n?.nr==='connected')return '4G + 5G NSA'
@@ -1051,6 +1059,17 @@ for(let key of ['wifi','usb'])el(key+'Tab').onclick=()=>{
   el(id+'Tab').classList.toggle('primary',id===key)
  }
 }
+async function watchRoute(){
+ const output=el('connectionInfo')
+ if(location.hash==='#speed'&&!document.hidden){
+   try{
+     const r=await (await phoneFetch('/route',{signal:AbortSignal.timeout(3500)})).json()
+     const sim=r.slot>=0?'SIM '+(r.slot+1):'Unknown'
+     output.textContent=r.path?['Probe route · '+r.path,'VPN · '+r.vpn,r.access,'Data SIM · '+sim].join('   /   '):'Route unknown. Update the Android speed probe.'
+   }catch{output.textContent='Route unavailable'}
+ }else output.textContent=''
+ setTimeout(watchRoute,1000)
+}
 function explainRoute(){
  const slot=+el('route').value
  el('routeHint').textContent=slot===-2?'Uses the phone’s current internet connection, including VPN if applied.':(slot===-1?'Wi-Fi only.':'Enable mobile data and select this SIM for data on Android.')+' Tests outside the VPN. No fallback or change to phone settings.'
@@ -1075,8 +1094,8 @@ el('run').onclick=async()=>{
  if(r.error)throw Error(r.error)
  if(r.slot!==+select.value||![r.down,r.up,r.latency,r.t].every(Number.isFinite))throw Error('Invalid measurement.')
  el('reading').hidden=false
- el('reading').innerHTML=[['Download',r.down,'Mbps'],['Upload',r.up,'Mbps'],['HTTPS time',r.latency,'ms']].map(([k,v,u])=>`<div><small>${k}</small><strong>${v} <small>${u}</small></strong></div>`).join('')
- el('result').textContent=label+' · '+stamp(r.t/60)
+ el('reading').innerHTML=[['Download',r.down,'Mbps'],['Upload',r.up,'Mbps'],[r.variation==null?'HTTPS time':'Median HTTPS',r.latency,'ms']].map(([k,v,u])=>`<div><small>${k}</small><strong>${v} <small>${u}</small></strong></div>`).join('')
+ el('result').textContent=label+' · '+stamp(r.t/60)+(r.variation==null?'':' · Mean variation '+r.variation+' ms · 5/5 HTTPS responses')
  try{await req(store('tests','readwrite').put({...r,route:label},r.t));await showTests()}catch{el('result').textContent+=' · Not saved in browser'}
  }catch(e){el('result').textContent='Test failed. '+(e.name==='TypeError'?'Monitor server unreachable.':e.message)}
  finally{testing=false;el("speedLoad").hidden=true;select.disabled=false;el('run').disabled=!live}

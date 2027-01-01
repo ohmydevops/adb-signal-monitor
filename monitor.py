@@ -337,9 +337,9 @@ def speed(slot,run=None):
                 if key in result:
                     return {"error":hint}
             return {"error":"The phone could not complete the Cloudflare transfer."}
-        if re.fullmatch(r"\d+ \d+ \d+",result):
-            latency,down,up=map(int,result.split())
-            return dict(t=time.time(),slot=slot,latency=latency,down=round(32000/down,2),up=round(8000/up,2))
+        if re.fullmatch(r"\d+ \d+ \d+(?: \d+)?",result):
+            latency,down,up,*variation=map(int,result.split())
+            return dict(t=time.time(),slot=slot,latency=latency,variation=variation[0] if variation else None,down=round(32000/down,2),up=round(8000/up,2))
     return {"error":"Test timed out. Check phone connectivity."}
 
 phones={}
@@ -434,6 +434,16 @@ class Handler(BaseHTTPRequestHandler):
         phone=self.selected()
         if not phone:
             return self.send_error(404)
+        if url.path=="/route":
+            try:
+                output=phone.verified("content query --uri content://local.signalmonitor.probe.route/status")
+                match=re.search(r"route=([A-Za-z-]+), vpn=(On|Off|Unknown), access=([A-Za-z]+), slot=(-?\d+)",output)
+                if match:
+                    path,vpn,access,slot=match.groups()
+                    return self.reply(dict(path=path,vpn=vpn,access=access,slot=int(slot)))
+            except FAILURES:
+                pass
+            return self.reply({})
         if url.path=="/storage":
             return self.reply({"bytes":phone.path.stat().st_size})
         if url.path=="/live":

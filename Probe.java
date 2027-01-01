@@ -28,7 +28,9 @@ public class Probe extends android.app.Service {
     if(slot==-2){
       Network current=cm.getActiveNetwork();
       if(current==null)throw new IOException("Offline");
-      return speed(null);
+      String output=speed(null);
+      if(!current.equals(cm.getActiveNetwork())) throw new IOException("Route unverified");
+      return output;
     }
     int sub=slot<0?-1:SubscriptionManager.getSubscriptionId(slot);
     NetworkRequest.Builder builder = new NetworkRequest.Builder()
@@ -54,8 +56,9 @@ public class Probe extends android.app.Service {
     } finally { cm.unregisterNetworkCallback(callback); }
   }
   static String speed(Network net) throws Exception {
-    long[] ms=new long[3];
-    for(int i=0;i<3;i++){
+    long[] ms=new long[3], timings=new long[5];
+    for(int step=0;step<7;step++){
+      int i=Math.max(0,step-4);
       int size=i==0?0:i==1?4000000:1000000;
       java.net.URL url=
         new java.net.URL("https://speed.cloudflare.com/"+(i==2?"__up":"__down?bytes="+size));
@@ -76,8 +79,12 @@ public class Probe extends android.app.Service {
         }
         if(i==1 && count!=size)throw new IOException("Incomplete download");
         ms[i]=Math.max(1,(System.nanoTime()-start)/1000000);
+        if(i==0)timings[step]=ms[i];
       } finally { c.disconnect(); }
     }
-    return ms[0]+" "+ms[1]+" "+ms[2];
+    long variation=0;
+    for(int i=1;i<5;i++)variation+=Math.abs(timings[i]-timings[i-1]);
+    java.util.Arrays.sort(timings);
+    return timings[2]+" "+ms[1]+" "+ms[2]+" "+Math.round(variation/4.0);
   }
 }

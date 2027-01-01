@@ -111,7 +111,7 @@ private typealias Groups=List<Pair<Long,List<JSONObject>>>
             items(page,key={it.first}) { (time,items) ->
                 Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text(clock(time),color=muted,fontSize=12.sp)
-                    items.forEach { Text(summary(it),color=if(it.has("slot")) ink(it.optInt("slot")) else mint) }
+                    items.forEach { Text(summary(it),color=if(it.has("slot")) ink(it.optInt("slot")) else carbonBlue) }
                     HorizontalDivider(color=muted.copy(alpha=.18f))
                 }
             }
@@ -145,7 +145,7 @@ private typealias Groups=List<Pair<Long,List<JSONObject>>>
             Canvas(Modifier.fillMaxWidth().height(152.dp).semantics {contentDescription=metrics.getValue(key)}) {
                 repeat(5) { val y=size.height*it/4; drawLine(muted.copy(alpha=.16f),Offset(0f,y),Offset(size.width,y)) }
                 series.forEach { (slot,points) ->
-                    val color=if(speed) mint else ink(slot)
+                    val color=if(speed) carbonBlue else ink(slot)
                     var last:Offset?=null
                     var previous=0L
                     for((t,value) in points) {

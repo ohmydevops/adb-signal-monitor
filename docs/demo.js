@@ -15,6 +15,34 @@ const pause = demo.querySelector('#pause')
 let selected = -1
 let paused = matchMedia('(prefers-reduced-motion: reduce)').matches
 
+const plot = demo.querySelector('#plot')
+const handset = demo.querySelector('#handset')
+const values = demo.querySelector('#simValues')
+const specs = [
+  [16, 6.4, 12, 112, 256, 82, 29, -51],
+  [23, 8.2, 16, 74, 128, 76, 31, -63],
+  [12, 5.6, 12, 128, 256, 94, 28, -58]
+]
+function details() {
+  if (selected < 0) return
+  const [cpu, ram, total, used, disk, battery, temp, wifi] = specs[selected]
+  const sims = traces.filter(t => t.phone === selected)
+  handset.style.setProperty('--accent', sims[1].color)
+  handset.querySelector('time').textContent = new Date().toTimeString().slice(0, 5)
+  handset.querySelector('strong').textContent = phones[selected]
+  const rows = [
+    ['CPU', cpu + '%', cpu], ['RAM', ram + ' / ' + total + ' GB', ram / total * 100],
+    ['Storage', used + ' / ' + disk + ' GB', used / disk * 100],
+    ['Battery', battery + '%', battery], ['Temp', temp + ' °C'], ['Wi-Fi', wifi + ' dBm']
+  ]
+  handset.querySelector('dl').innerHTML = rows.map(([key, label, percent]) =>
+    '<dt>' + key + '</dt><dd>' + label + '</dd>' +
+    (percent ? '<meter aria-label="' + key + '" max="100" value="' + percent + '"></meter>' : '')
+  ).join('')
+  values.innerHTML = sims.map((t,i) => '<div style="color:' + t.color + '">' + t.name +
+    '<small>SIM ' + (i+1) + ' · 4G LTE</small><b>' + t.samples[60] + ' dBm</b></div>').join('')
+}
+
 const buttons = phones.map((name, index) => {
   const button = document.createElement('button')
   const sims = traces.filter(t => t.phone === index)
@@ -35,6 +63,10 @@ const buttons = phones.map((name, index) => {
 
 function select(index) {
   selected = index
+  plot.classList.toggle('focus', index >= 0)
+  handset.hidden = index < 0
+  values.replaceChildren()
+  details()
   buttons.forEach((button, i) => button.setAttribute('aria-pressed', i === index))
   all.setAttribute('aria-pressed', index === -1)
   draw()
@@ -50,12 +82,15 @@ function sample() {
   }
 }
 
-function draw() {
+function draw(offset = 0) {
   const {clientWidth:w, clientHeight:h} = canvas
   const scale = window.devicePixelRatio || 1
-  canvas.width = w * scale
-  canvas.height = h * scale
-  ctx.scale(scale, scale)
+  if (canvas.width !== Math.round(w*scale) || canvas.height !== Math.round(h*scale)) {
+    canvas.width = Math.round(w*scale)
+    canvas.height = Math.round(h*scale)
+  }
+  ctx.setTransform(scale, 0, 0, scale, 0, 0)
+  ctx.clearRect(0, 0, w, h)
   const x = i => 36 + (w - 44) * i / 60
   const y = v => 10 + (h - 36) * (-70 - v) / 35
   ctx.strokeStyle = '#263448'
@@ -75,16 +110,26 @@ function draw() {
   ctx.stroke()
   ctx.lineWidth = 2
   ctx.lineJoin = 'round'
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(36, 0, w-36, h-20)
+  ctx.clip()
   for (const {phone, color, samples} of traces) {
     if (selected !== -1 && selected !== phone) continue
     ctx.strokeStyle = ctx.fillStyle = color
     ctx.beginPath()
-    samples.forEach((v, i) => ctx.lineTo(x(i), y(v)))
+    samples.forEach((v, i) => ctx.lineTo(x(i-offset), y(v)))
     ctx.stroke()
     ctx.beginPath()
-    ctx.arc(x(60), y(samples[60]), 4, 0, 2 * Math.PI)
+    ctx.arc(x(60-offset), y(samples[60]), 4, 0, 2 * Math.PI)
     ctx.fill()
+    ctx.globalAlpha = .2
+    ctx.beginPath()
+    ctx.arc(x(60-offset), y(samples[60]), 7, 0, 2*Math.PI)
+    ctx.fill()
+    ctx.globalAlpha = 1
   }
+  ctx.restore()
 }
 
 all.onclick = () => select(-1)
@@ -100,9 +145,31 @@ for (let i = 0; i < 60; i++) sample()
 demo.hidden = false
 select(-1)
 document.querySelector('#preview').remove()
-new ResizeObserver(draw).observe(canvas)
-setInterval(() => {
-  if (paused || document.hidden) return
-  sample()
-  draw()
-}, 1000)
+let elapsed = 0
+let previous = 0
+let frame = 0
+const motion = matchMedia('(prefers-reduced-motion: reduce)')
+function paint() {
+  draw(motion.matches ? 0 : elapsed / 1000)
+}
+function animate(now) {
+  if (previous) elapsed += now - previous
+  previous = now
+  if (elapsed >= 1000) {
+    elapsed %= 1000
+    sample()
+    for (const spec of specs) spec[0] = Math.max(5, Math.min(48, spec[0] + Math.round(Math.random()*8-4)))
+    details()
+  }
+  paint()
+  frame = requestAnimationFrame(animate)
+}
+function syncAnimation() {
+  cancelAnimationFrame(frame)
+  previous = 0
+  if (!paused && !document.hidden) frame = requestAnimationFrame(animate)
+}
+pause.addEventListener('click', syncAnimation)
+document.addEventListener('visibilitychange', syncAnimation)
+new ResizeObserver(paint).observe(canvas)
+syncAnimation()

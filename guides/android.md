@@ -8,3 +8,5 @@ Download the signed APK from [Releases](https://github.com/ohmydevops/adb-signal
 - **Speed test** contacts speed.cloudflare.com only on request. It transfers about 5 MB over the current default network, including VPNs. Change the network in Android before testing. Results reflect a short HTTPS transfer and can differ from sustained throughput.
 
 [Build from source](../docs/DEVELOPMENT.md) · [Back to project](../README.md)
+
+Speed test refreshes the app's route, Android validation status and data SIM every second while visible. Android 8–10 show the preferred data SIM. The optional Show SIM number action requests phone number access. Numbers may be missing or outdated and are excluded from storage and exports. The response count covers five short HTTPS requests, not packet loss.
