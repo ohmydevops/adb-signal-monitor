@@ -1,1 +1,1 @@
-Open Map for live GPS tracks and a full-screen historical view. Choose 5, 10, 30 or 60 seconds for recording in Settings. History filters now support automatic or manual grouping. Speed tests keep results and explain failed steps. Show and hide SIM numbers without resetting connection details. Check for updates manually or opt into daily checks.
+See the installed version in the navigation menu. App updates download with the version number in the APK filename.

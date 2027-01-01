@@ -10,6 +10,8 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.net.*
 
+private fun apkName(tag:String) = "dev.ohmydevops.signalmonitor-${tag.removePrefix("v")}.apk"
+
 internal fun newer(tag:String,installed:String):Boolean {
     fun parts(s:String):List<Int> {
         val v=s.removePrefix("v").removeSuffix("-dev").split('.')
@@ -43,8 +45,10 @@ internal class Updates(c:Context) {
                     check(h.responseCode==200)
                     val data=JSONObject(h.inputStream.bufferedReader().use { it.readText() })
                     val assets=data.getJSONArray("assets")
-                    check((0 until assets.length()).any { assets.getJSONObject(it).getString("name")=="SignalMonitor.apk" })
-                    data.getString("tag_name").also { require(it.matches(Regex("v[0-9]+[.][0-9]+[.][0-9]+"))) }
+                    val tag=data.getString("tag_name")
+                    require(tag.matches(Regex("v[0-9]+[.][0-9]+[.][0-9]+")))
+                    check((0 until assets.length()).any { assets.getJSONObject(it).getString("name")==apkName(tag) })
+                    tag
                 } finally { h.disconnect() }
             }
             val update=newer(latest,BuildConfig.VERSION_NAME)
@@ -61,7 +65,7 @@ internal class Updates(c:Context) {
     val prefs=androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("prefs",0)
     val scope=rememberCoroutineScope()
     val uri=LocalUriHandler.current
-    Panel("Updates · "+BuildConfig.VERSION_NAME) {
+    Panel("Updates · v"+BuildConfig.VERSION_NAME) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text("Check GitHub daily while open",Modifier.weight(1f))
             Switch(updates.automatic,{ on ->
@@ -71,7 +75,7 @@ internal class Updates(c:Context) {
             })
         }
         if(updates.available) Button({
-            try { uri.openUri("https://github.com/ohmydevops/adb-signal-monitor/releases/download/${updates.tag}/SignalMonitor.apk") }
+            try { uri.openUri("https://github.com/ohmydevops/adb-signal-monitor/releases/download/${updates.tag}/${apkName(updates.tag)}") }
             catch(e:Exception) { updates.message="No browser available." }
         }) { Text("Download "+updates.tag) }
         OutlinedButton({scope.launch { updates.check(false) }},enabled=!updates.busy) {

@@ -11,3 +11,4 @@ Desktop discovery groups USB and Wi-Fi by hashed phone identity. Keep legacy his
 Pages uses a synthetic three-phone demo and separate Android and desktop guides. Keep SignalMonitor.apk alongside the versioned signed APK in each release for direct downloads.
 Android 1.3 uses carbon blue surfaces. Speed test polls only while resumed. Keep phone numbers out of persistence and exports.
 The app stores optional location inside existing per-SIM JSON. Missing fixes have no location field. Charts and maps select real timestamps per bucket. Map tiles require explicit opt-in.
+The app and website use dev.ohmydevops.signalmonitor-VERSION.apk. Retain SignalMonitor.apk for older clients.

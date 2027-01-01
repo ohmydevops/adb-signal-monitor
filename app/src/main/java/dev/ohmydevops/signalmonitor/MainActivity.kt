@@ -91,7 +91,10 @@ class MainActivity:ComponentActivity() {
     }
     ModalNavigationDrawer(drawerState=drawer,gesturesEnabled=drawer.isOpen,drawerContent={
         ModalDrawerSheet(drawerContainerColor=panel) {
-            Text("Signal Monitor",Modifier.padding(24.dp),fontWeight=FontWeight.Bold,fontSize=22.sp)
+            Column(Modifier.padding(horizontal=24.dp,vertical=16.dp)) {
+                Text("Signal Monitor",fontWeight=FontWeight.Bold,fontSize=22.sp)
+                Text("Version ${BuildConfig.VERSION_NAME}",color=muted,fontSize=13.sp)
+            }
             tabs.forEachIndexed { i,t ->
                 NavigationDrawerItem(icon={MenuIcon(i,if(tab==i) carbonBlue else muted)},label={Text(if(i==4 && updates.available) "Settings · Update" else t)},selected=tab==i,
                     modifier=Modifier.padding(horizontal=12.dp,vertical=2.dp),
