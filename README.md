@@ -4,6 +4,8 @@ Compare two Android SIMs in real time, track signal quality and test internet sp
 
 [Preview](https://ohmydevops.github.io/adb-signal-monitor/) · [Download ZIP](https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip) · [فارسی](README.fa.md)
 
+<a href="docs/dashboard.png"><img src="docs/dashboard.png" width="440" alt="Signal Monitor preview with sample Irancell and Hamrah Aval readings"></a>
+
 ### Ask your agent
 
 ```text
@@ -19,4 +21,4 @@ and give me the local URL.
 2. Run `Monitor.cmd` on Windows, `Monitor.command` on macOS or `sh Monitor.sh` on Linux.
 3. Open [Connect](http://127.0.0.1:8765/#connect) and follow the USB or Wi-Fi steps.
 
-[Installation](guides/setup.md) · [History & export](guides/history.md) · [Speed test setup](guides/speed.md) · [Screenshot](docs/dashboard.png)
+[Installation](guides/setup.md) · [History & export](guides/history.md) · [Speed test setup](guides/speed.md)
