@@ -15,3 +15,4 @@ Use SignalMonitor-VERSION.apk for public downloads. Keep the package-named APK f
 
 Android 1.6 records service events without numeric placeholders. Airplane mode, powered-off radios and inactive monitoring leave gaps. Preserve intervalSeconds and breakBefore in the existing JSON. Keep the coverage strip independent of chart grouping. Restore only a previously enabled foreground recorder after package replacement on the same boot. GPS resumes from the visible app.
 Use a normalized Web Mercator camera for map gestures and keep the manual view stable on live updates. Settings groups recording, GPS, storage and updates. Speed history opens separately from live connection details.
+Live map follow uses opt-in GPS fixes between recording intervals without inserting preview rows. Draw direction arrows only on continuous GPS spans. Refresh signal independently from saved history.

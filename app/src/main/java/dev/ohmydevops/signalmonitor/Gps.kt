@@ -13,7 +13,9 @@ internal fun freshFix(age:Long) = age in 0..5000L
 internal object Gps : LocationListener {
     val enabled=MutableStateFlow(false)
     val status=MutableStateFlow("Off")
+    val changes=MutableStateFlow(0L)
     @Volatile private var fix:Location?=null
+        set(value) { field=value; changes.value=value?.elapsedRealtimeNanos ?: 0L }
     private var manager:LocationManager?=null
 
     fun allowed(c:Context)=c.checkSelfPermission(ACCESS_FINE_LOCATION)==PERMISSION_GRANTED

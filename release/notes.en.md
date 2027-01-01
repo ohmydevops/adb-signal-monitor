@@ -1,2 +1,1 @@
-See service outages and unrecorded gaps in History. Airplane mode pauses signal logging. Background recording can resume after future updates. Reopen the app to resume GPS.
-Drag or pinch the map, double-tap to zoom and use Fit route to reset. Speed tests show the latest result first with separate history and connection details.
+Follow the latest GPS point in Live, see signal status by SIM and trace movement with subtle arrows between consecutive readings.

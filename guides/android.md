@@ -29,3 +29,9 @@ Use **Filters** to override Auto with a custom interval. All samples are availab
 History shows a separate strip for each SIM, even when charts group readings. Red marks no service, amber marks emergency calls only and purple marks unavailable readings. The list shows each recorded event. These events have no signal value. Blank spans mean there are no records for that time. Airplane mode and powered-off radios skip signal and location samples. A gap alone cannot tell you why recording stopped.
 
 Starting with 1.6, an active background recorder can resume after an in-place update on the same boot. Keep notifications and phone access enabled. Open the app to resume GPS or retry if Android blocked the restart. If upgrading from an earlier release, turn recording back on once. Stopping the recorder cancels automatic recovery.
+
+### Follow a live route
+
+In **Map → Live**, tap **Follow GPS** to keep the latest fix centered. Pinch to adjust zoom. Tap **Locked** to pan again. **Fit route** returns to the whole track. The blue marker can move between saved readings. Check the last GPS time if the marker stops moving. Previewing a fix does not add a history entry.
+
+The top line shows signal quality based on RSRQ, then RSRP in dBm and RSRQ in dB when available. Swipe across for additional SIMs. Arrows point from older to newer fixes. Short segments omit the arrow when it would overlap a marker. Lines show direction between samples, not an exact road route.

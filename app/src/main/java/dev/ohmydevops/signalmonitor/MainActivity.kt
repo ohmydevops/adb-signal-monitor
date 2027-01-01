@@ -76,7 +76,7 @@ class MainActivity:ComponentActivity() {
     val last=points.lastOrNull()
     val tabs=listOf("Overview","Details","History","Speed test","Settings","Learn","Map")
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(tab) { Monitor.update(c,overview=tab==0) }
+    LaunchedEffect(tab) { Monitor.update(c,overview=tab==0 || tab==6) }
     val permission=rememberLauncherForActivityResult(RequestPermission()) {}
     val drawer=rememberDrawerState(DrawerValue.Closed)
     androidx.activity.compose.BackHandler(enabled=tab!=0 && !drawer.isOpen) { tab=0 }
