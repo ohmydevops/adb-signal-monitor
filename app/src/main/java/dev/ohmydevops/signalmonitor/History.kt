@@ -75,7 +75,7 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
         if(mode!="Chart") TextButton({cursors=longArrayOf(Long.MAX_VALUE);retry++}) { Text("Latest") }
     }
     if(mode=="Chart") {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().reveal(mode).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             key(retry) {
                 Timeline(false,filters={
                     Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -100,7 +100,7 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
         }
         return
     }
-    LazyColumn(Modifier.fillMaxSize(),state=list,verticalArrangement=Arrangement.spacedBy(12.dp),
+    LazyColumn(Modifier.fillMaxSize().reveal(mode to cursors.last()),state=list,verticalArrangement=Arrangement.spacedBy(12.dp),
         contentPadding=PaddingValues(vertical=12.dp)) {
         item {
             Panel(if(mode=="Cells") "Serving cell changes" else "Signal history") {
@@ -170,7 +170,7 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
             val top=high+pad
             val bottom=low-pad
             Text("Shown min %.1f   ·   max %.1f".format(low,high),color=muted,fontSize=13.sp)
-            Canvas(Modifier.fillMaxWidth().height(152.dp).semantics {contentDescription=metrics.getValue(key)}) {
+            Canvas(Modifier.fillMaxWidth().height(152.dp).reveal(Triple(key,slots,step)).semantics {contentDescription=metrics.getValue(key)}) {
                 repeat(5) { val y=size.height*it/4; drawLine(muted.copy(alpha=.16f),Offset(0f,y),Offset(size.width,y)) }
                 series.forEach { (slot,points) ->
                     val color=if(speed) carbonBlue else ink(slot)

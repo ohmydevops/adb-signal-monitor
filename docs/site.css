@@ -113,3 +113,15 @@ canvas{display:block;width:100%;height:clamp(180px,24vh,300px);margin:10px 0}
 .cta[aria-busy]::before{content:"";display:inline-block;width:.8em;height:.8em;margin-right:.5em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-.12em;animation:download-spin .75s linear infinite}
 @keyframes download-spin{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){.cta[aria-busy]::before{animation:none}}
+
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes enterPage { from { opacity:0; transform:translateY(8px) } }
+  main { animation:enterPage .26s ease-out }
+  a,button { transition:background-color .18s,color .18s,border-color .18s,box-shadow .18s,transform .16s }
+  .cta:hover { transform:translateY(-2px) }
+  .cta:active,button:active { transform:scale(.98) }
+  #handset [style] { transition:width .45s ease-out }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important }
+}

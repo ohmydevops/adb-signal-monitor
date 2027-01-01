@@ -19,10 +19,10 @@ fun quality(q:Int?) = when {
 
 data class Reading(val slot:Int, val name:String, val radio:String, val bars:Int?,
                    val power:Int?, val qualityDb:Int?, val noise:Int?, val rssi:Int?,
-                   val event:String?=null, val cell:ServingCell?=null) {
+                   val event:String?=null, val cell:ServingCell?=null, val activeSimCount:Int?=null) {
     val label get()=event ?: radio
     fun json() = JSONObject().put("slot",slot).put("carrier",name).put("radio",radio)
-        .put("cell",cell?.identity).put("event",event).put("bars",bars).put("rsrpDbm",power).put("rsrqDb",qualityDb)
+        .put("activeSimCount",activeSimCount).put("cell",cell?.identity).put("event",event).put("bars",bars).put("rsrpDbm",power).put("rsrqDb",qualityDb)
         .put("snrDb",noise).put("rssiDbm",rssi)
 }
 
@@ -30,10 +30,11 @@ data class Reading(val slot:Int, val name:String, val radio:String, val bars:Int
 fun radios(c:Context,includeCell:Boolean=false):List<Reading> {
     if(c.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE)!=android.content.pm.PackageManager.PERMISSION_GRANTED) throw SecurityException()
     val subs = c.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty()
-    return subs.filter { it.simSlotIndex>=0 }.sortedBy { it.simSlotIndex }.mapNotNull { s ->
+    val active=subs.filter { it.simSlotIndex>=0 }
+    return active.sortedBy { it.simSlotIndex }.mapNotNull { s ->
         val slot=s.simSlotIndex+1
         fun missing(reason:String)=Reading(slot,s.carrierName?.toString().orEmpty().ifBlank { "SIM $slot" },
-            "Unknown",null,null,null,null,null,reason)
+            "Unknown",null,null,null,null,null,reason,activeSimCount=active.size)
         try {
             val t = c.getSystemService(TelephonyManager::class.java)!!.createForSubscriptionId(s.subscriptionId)
             val useCell=includeCell && Gps.enabled.value && Gps.allowed(c)
@@ -82,7 +83,7 @@ fun radios(c:Context,includeCell:Boolean=false):List<Reading> {
                 }
             }
             Reading(slot,name,radio,signal?.level,power,q,noise,rssi,
-                if(signal==null) "Reading unavailable" else null,cell)
+                if(signal==null) "Reading unavailable" else null,cell,active.size)
         } catch(e:SecurityException) { throw e }
         catch(e:RuntimeException) { missing("Reading unavailable") }
     }

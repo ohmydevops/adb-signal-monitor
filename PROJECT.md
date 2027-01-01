@@ -18,3 +18,7 @@ Use a normalized Web Mercator camera for map gestures and keep the manual view s
 Live map follow uses opt-in GPS fixes between recording intervals without inserting preview rows. Draw direction arrows only on continuous GPS spans. Refresh signal independently from saved history.
 Use the existing RSRQ thresholds for individual SIM map colors. Android 11+ serving packet cell identities require opt-in location and precise permission. Compare only consecutive samples for the same subscription in memory. Keep previousCell and previousObservedAt inside the signal JSON for retention, export and the Cells filter. Never infer physical towers.
 Map markers show physical slots 1 and 2 on the left and right. Plain overview dots carry no quality information. Missing halves are gray. The map uses the same historical records and requires no migration.
+
+## Map markers and motion
+
+Record the active subscription count with each radio reading. Legacy rows infer the SIM layout from the slots present at that timestamp. Animate the chart viewport and map camera while preserving measured values, gaps and route order. Direct touch gestures bypass camera easing.

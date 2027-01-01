@@ -5,6 +5,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import android.Manifest.permission.*
 import android.app.*
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -54,8 +57,17 @@ class MainActivity:ComponentActivity() {
     }
 }
 
+@Composable internal fun Modifier.reveal(state:Any):Modifier {
+    val entry=remember(state) { Animatable(0f) }
+    LaunchedEffect(entry) { entry.animateTo(1f,tween(220)) }
+    return graphicsLayer {
+        alpha=entry.value
+        translationY=10.dp.toPx()*(1f-entry.value)
+    }
+}
+
 @Composable internal fun Panel(title:String,body:@Composable ColumnScope.()->Unit) {
-    Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(18.dp)).padding(16.dp),
+    Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(18.dp)).animateContentSize(tween(210)).padding(16.dp),
         verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text(title,fontWeight=FontWeight.Bold,fontSize=17.sp)
         body()
@@ -115,42 +127,44 @@ class MainActivity:ComponentActivity() {
                     for(y in listOf(.2f,.5f,.8f)) drawLine(carbonBlue,Offset(0f,size.height*y),Offset(size.width,size.height*y),2.dp.toPx())
                 }
             }
-            Text(if(tab==0) "Signal Monitor" else tabs[tab],Modifier.weight(1f),fontSize=21.sp,fontWeight=FontWeight.Bold)
+            Text(if(tab==0) "Signal Monitor" else tabs[tab],Modifier.weight(1f).reveal(tab),fontSize=21.sp,fontWeight=FontWeight.Bold)
             if(updates.available && tab!=4) TextButton({tab=4}) { Text("Update") }
             else if(tab<=1) Text(when { last==null -> "Loading"; last.error!=null -> "No data"; recording -> "● Recording"; else -> "● Live" },color=carbonBlue)
         }
-        if(tab==6) Timeline(true,openSettings={tab=4}) { _,_,_,_ -> } else if(tab==5) Guide() else if(tab==2) History() else
-        key(tab) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical=12.dp),
-                verticalArrangement=Arrangement.spacedBy(14.dp)) {
-                if(tab<2 && last?.error!=null) Panel(last.error) {
-                    if(c.checkSelfPermission(READ_PHONE_STATE)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                        Text("Allow Phone access to read the carrier and signal for each SIM. You can also enable it in Android app settings.",color=muted)
-                        Button({permission.launch(READ_PHONE_STATE)}) { Text("Allow phone access") }
-                    } else Text("Check your SIM and mobile service. Retrying automatically.",color=muted)
-                }
-                when(tab) {
-                    0 -> {
-                        if(last==null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        else if(last.sims.isNotEmpty()) Overview(points)
-                        Device(last?.time)
+        Column(Modifier.fillMaxSize().reveal(tab)) {
+            if(tab==6) Timeline(true,openSettings={tab=4}) { _,_,_,_ -> } else if(tab==5) Guide() else if(tab==2) History() else
+            key(tab) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical=12.dp),
+                    verticalArrangement=Arrangement.spacedBy(14.dp)) {
+                    if(tab<2 && last?.error!=null) Panel(last.error) {
+                        if(c.checkSelfPermission(READ_PHONE_STATE)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            Text("Allow Phone access to read the carrier and signal for each SIM. You can also enable it in Android app settings.",color=muted)
+                            Button({permission.launch(READ_PHONE_STATE)}) { Text("Allow phone access") }
+                        } else Text("Check your SIM and mobile service. Retrying automatically.",color=muted)
                     }
-                    1 -> {
-                        last?.sims?.forEach { s ->
-                            Panel("SIM ${s.slot} · ${s.name}") {
-                                Line("Data network",s.label)
-                                Line("Android level",s.bars?.let { "$it / 4" })
-                                Line("RSRP · dBm",s.power)
-                                Line("RSRQ · dB",s.qualityDb)
-                                Line("LTE RSSNR / NR SINR · dB",s.noise)
-                                Line("LTE RSSI · dBm",s.rssi)
-                            }
+                    when(tab) {
+                        0 -> {
+                            if(last==null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            else if(last.sims.isNotEmpty()) Overview(points)
+                            Device(last?.time)
                         }
-                        Text("A dash means Android did not report a usable value. Other available networks cannot be confirmed.",color=muted)
-                    }
+                        1 -> {
+                            last?.sims?.forEach { s ->
+                                Panel("SIM ${s.slot} · ${s.name}") {
+                                    Line("Data network",s.label)
+                                    Line("Android level",s.bars?.let { "$it / 4" })
+                                    Line("RSRP · dBm",s.power)
+                                    Line("RSRQ · dB",s.qualityDb)
+                                    Line("LTE RSSNR / NR SINR · dB",s.noise)
+                                    Line("LTE RSSI · dBm",s.rssi)
+                                }
+                            }
+                            Text("A dash means Android did not report a usable value. Other available networks cannot be confirmed.",color=muted)
+                        }
 
-                    3 -> Speed()
-                    4 -> { Options(recording,last?.sims?.isNotEmpty()==true); UpdatePanel(updates) }
+                        3 -> Speed()
+                        4 -> { Options(recording,last?.sims?.isNotEmpty()==true); UpdatePanel(updates) }
+                    }
                 }
             }
         }
@@ -202,10 +216,10 @@ class MainActivity:ComponentActivity() {
             }
         }
         val values=points.flatMap { it.sims }.mapNotNull { it.power }
-        val floor=Math.floorDiv((values.minOrNull()?:-100)-4,10)*10
-        val ceil=Math.floorDiv((values.maxOrNull()?:-75)+13,10)*10
+        val floor by animateFloatAsState(Math.floorDiv((values.minOrNull()?:-100)-4,10)*10f,tween(260),label="Signal floor")
+        val ceil by animateFloatAsState(Math.floorDiv((values.maxOrNull()?:-75)+13,10)*10f,tween(260),label="Signal ceil")
         if(values.isNotEmpty()) {
-            Text("$ceil dBm",color=muted,fontSize=12.sp)
+            Text("${Math.round(ceil)} dBm",color=muted,fontSize=12.sp)
             val scroll=remember { Animatable(0f) }
             LaunchedEffect(last.time) {
                 scroll.snapTo(0f)
@@ -221,15 +235,18 @@ class MainActivity:ComponentActivity() {
                         val v=p.sims.find { it.slot==s.slot && it.name==s.name && it.radio==s.radio }?.power
                         if(v==null) { prev=null; continue }
                         val xy=Offset((size.width-inset)*(1-(last.time-p.time+scroll.value)/60000f),size.height*(ceil-v)/(ceil-floor))
-                        if(p.time-time<3500) prev?.let { drawLine(ink(s.slot),it,xy,2.dp.toPx()) }
-                        if(p==last) drawCircle(ink(s.slot).copy(alpha=.22f),6.dp.toPx(),xy)
-                        drawCircle(ink(s.slot),if(p==last) 3.5.dp.toPx() else 1.dp.toPx(),xy)
+                        val opacity=if(p==last) (scroll.value/180f).coerceIn(0f,1f) else 1f
+                        if(p.time-time in 1L..3499L) prev?.let {
+                            drawLine(ink(s.slot),it,it+(xy-it)*opacity,2.dp.toPx())
+                        }
+                        if(p==last) drawCircle(ink(s.slot).copy(alpha=.22f*opacity),6.dp.toPx(),xy)
+                        drawCircle(ink(s.slot).copy(alpha=opacity),if(p==last) 3.5.dp.toPx() else 1.dp.toPx(),xy)
                         prev=xy
                         time=p.time
                     }
                 }
             }
-            Line("$floor dBm","Last 60 seconds")
+            Line("${Math.round(floor)} dBm","Last 60 seconds")
         } else Text("Waiting for LTE or NR readings",color=muted)
         Text("1s refresh · Updated "+clock(last.time),color=muted,fontSize=12.sp)
     }
@@ -325,22 +342,24 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
     OutlinedButton({expanded=!expanded},Modifier.fillMaxWidth()) {
         Text(if(expanded) "Hide connection details  ▴" else "Connection details  ▾")
     }
-    if(expanded) Panel("Current connection") {
-        Line("Internet access",info.access)
-        Line("Metered",info.metered)
-        Line(if(Build.VERSION.SDK_INT>=30) "Active data SIM" else "Preferred data SIM",info.sim)
-        if(c.checkSelfPermission(READ_PHONE_STATE)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            TextButton({ask.launch(READ_PHONE_STATE)}) { Text("Allow SIM access") }
-        } else if(info.sim!="Unavailable") {
-            if(info.path!="Mobile data") Text("The data SIM may differ from the current internet route.",color=muted)
-            info.subId?.let { key(it) { NumberRow(it) } }
-        }
-        if(denied) Text("Permission denied. You can still run a speed test.",color=muted)
-        info.radio?.let {
-            Line("Mobile network",it.label)
-            it.power?.let { v -> Line("RSRP","$v dBm") }
-            it.qualityDb?.let { v -> Line("RSRQ","$v dB") }
-            it.noise?.let { v -> Line(if(it.radio=="5G NR") "SINR" else "RSSNR","$v dB") }
+    androidx.compose.animation.AnimatedVisibility(visible=expanded) {
+        Panel("Current connection") {
+            Line("Internet access",info.access)
+            Line("Metered",info.metered)
+            Line(if(Build.VERSION.SDK_INT>=30) "Active data SIM" else "Preferred data SIM",info.sim)
+            if(c.checkSelfPermission(READ_PHONE_STATE)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                TextButton({ask.launch(READ_PHONE_STATE)}) { Text("Allow SIM access") }
+            } else if(info.sim!="Unavailable") {
+                if(info.path!="Mobile data") Text("The data SIM may differ from the current internet route.",color=muted)
+                info.subId?.let { key(it) { NumberRow(it) } }
+            }
+            if(denied) Text("Permission denied. You can still run a speed test.",color=muted)
+            info.radio?.let {
+                Line("Mobile network",it.label)
+                it.power?.let { v -> Line("RSRP","$v dBm") }
+                it.qualityDb?.let { v -> Line("RSRQ","$v dB") }
+                it.noise?.let { v -> Line(if(it.radio=="5G NR") "SINR" else "RSSNR","$v dB") }
+            }
         }
     }
 }
@@ -416,16 +435,18 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
     OutlinedButton({storage=!storage},Modifier.fillMaxWidth()) {
         Text("Storage & export · $size "+if(storage) "▴" else "▾")
     }
-    if(storage) Panel("Local storage") {
-        Line("Database",size)
-        OutlinedTextField(days,{days=it},label={Text("Keep history for 1–365 days")},singleLine=true)
-        Text("Saving deletes older records. Exports include timestamps, carriers, readings and any saved GPS locations.",color=muted)
-        Button({
-            val n=days.toInt()
-            runTask { prefs.edit().putInt("days",n).apply(); Monitor.db.prune(n) }
-        },enabled=(days.toIntOrNull()?:0) in 1..365) { Text("Save retention") }
-        OutlinedButton({export.launch("signal-history.json")}) { Text("Export JSON") }
-        TextButton({clear=true}) { Text("Clear history",color=Color(0xffff9999)) }
+    androidx.compose.animation.AnimatedVisibility(visible=storage) {
+        Panel("Local storage") {
+            Line("Database",size)
+            OutlinedTextField(days,{days=it},label={Text("Keep history for 1–365 days")},singleLine=true)
+            Text("Saving deletes older records. Exports include timestamps, carriers, readings and any saved GPS locations.",color=muted)
+            Button({
+                val n=days.toInt()
+                runTask { prefs.edit().putInt("days",n).apply(); Monitor.db.prune(n) }
+            },enabled=(days.toIntOrNull()?:0) in 1..365) { Text("Save retention") }
+            OutlinedButton({export.launch("signal-history.json")}) { Text("Export JSON") }
+            TextButton({clear=true}) { Text("Clear history",color=Color(0xffff9999)) }
+        }
     }
     if(message.isNotEmpty()) Text(message,color=carbonBlue)
     if(clear) AlertDialog(onDismissRequest={clear=false},title={Text("Delete all readings and tests?")},

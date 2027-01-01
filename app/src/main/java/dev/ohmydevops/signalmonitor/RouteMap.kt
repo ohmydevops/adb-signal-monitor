@@ -44,6 +44,9 @@ internal data class Geo(val lat:Double,val lon:Double) {
 internal data class Camera(val x:Double,val y:Double,val level:Double) {
     val scale get()=256.0*2.0.pow(level)
     fun centered(p:Geo)=copy(x=p.x,y=p.y)
+    fun towards(other:Camera,t:Double)=Camera(
+        x+(other.x-x)*t,y+(other.y-y)*t,level+(other.level-level)*t
+    )
     fun move(anchorX:Double,anchorY:Double,dx:Double,dy:Double,factor:Double):Camera {
         val next=copy(level=(level+log2(factor)).coerceIn(0.0,19.0))
         // Preserve the geographic point under the fingers during a pinch.
@@ -188,36 +191,49 @@ internal fun simHalf(items:List<JSONObject>,slot:Int):SimHalf {
     return SimHalf(pinFor(item),item?.has("previousCell")==true)
 }
 
+internal data class MapPin(val first:SimHalf,val second:SimHalf,val singleSlot:Int?)
+internal fun fullCircleSlot(slot:Int?,active:Int?)=slot?.takeIf { it>0 && (active==null || active==1) }
+
+internal fun mapPin(items:List<JSONObject>):MapPin {
+    // Older archives only have one row per observed SIM and no subscription count.
+    val item=items.filter { it.optInt("slot")>0 }.singleOrNull()
+    val single=fullCircleSlot(item?.optInt("slot"),item?.optInt("activeSimCount",1))
+    return MapPin(simHalf(items,single ?: 1),simHalf(items,2),single)
+}
+
 private val outline=Color(0xff102344)
-private fun DrawScope.signalPoint(pos:Offset,halves:Pair<SimHalf,SimHalf>,radius:Float,
-    split:Boolean,labels:android.graphics.Paint?) {
+private fun DrawScope.signalPoint(pos:Offset,marker:MapPin,radius:Float,
+    detailed:Boolean,labels:android.graphics.Paint?) {
     drawCircle(Color.White,radius+2.4.dp.toPx(),pos)
     drawCircle(outline,radius+1.4.dp.toPx(),pos)
-    if(!split) {
+    if(!detailed) {
         drawCircle(carbonBlue,radius,pos)
         return
     }
+    val single=marker.singleSlot
     fun half(side:SimHalf,left:Boolean) {
         val angle=if(left) 90f else -90f
         val size=Size(2*radius,2*radius)
-        drawArc(side.pin.color,angle,180f,true,pos-Offset(radius,radius),size)
+        if(single!=null) drawCircle(side.pin.color,radius,pos)
+        else drawArc(side.pin.color,angle,180f,true,pos-Offset(radius,radius),size)
         if(side.changed) {
             val ring=radius+4.dp.toPx()
-            drawArc(Color(0xffad77ff),angle,180f,false,pos-Offset(ring,ring),
+            drawArc(Color(0xffad77ff),angle,if(single!=null) 360f else 180f,false,pos-Offset(ring,ring),
                 Size(2*ring,2*ring),style=Stroke(2.dp.toPx()))
         }
-        val mid=pos+Offset(radius*(if(left) -.46f else .46f),0f)
+        val mid=if(single!=null) pos else pos+Offset(radius*(if(left) -.46f else .46f),0f)
         val lost=side.pin==Pin.LOST || side.pin==Pin.EMERGENCY
         if(labels!=null) {
-            val text=if(lost) "×" else if(left) "S1" else "S2"
+            val text=if(lost) "×" else if(single!=null) "S$single" else if(left) "S1" else "S2"
             drawContext.canvas.nativeCanvas.drawText(text,mid.x,mid.y-(labels.ascent()+labels.descent())/2,labels)
         } else if(lost) {
             val d=radius*.22f
             for(dy in listOf(-d,d)) drawLine(outline,mid-Offset(d,dy),mid+Offset(d,dy),1.1.dp.toPx())
         }
     }
-    half(halves.first,true)
-    half(halves.second,false)
+    half(marker.first,true)
+    if(single!=null) return
+    half(marker.second,false)
     drawLine(outline,pos-Offset(0f,radius),pos+Offset(0f,radius),1.dp.toPx())
 }
 
@@ -266,7 +282,7 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean,zoom:Do
     val (t,items)=rows[index]
     val loc=items.first { it.has("location") }.getJSONObject("location")
     val transient=items.none { it.has("slot") }
-    val pins=remember(rows) { rows.map { (_,items) -> simHalf(items,1) to simHalf(items,2) } }
+    val pins=remember(rows) { rows.map { (_,items) -> mapPin(items) } }
     val density=LocalDensity.current.density
     val labelPaint=remember(density) {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -289,11 +305,22 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean,zoom:Do
             val h=maxHeight.value.roundToInt().coerceAtLeast(1)
             val fit=remember(points,w,h) { fitCamera(points,w,h) }
             val latest=tracking?.let { Geo(it.getDouble("latitude"),it.getDouble("longitude")) } ?: points.last()
-            val camera=if(following) (manual ?: fit).centered(latest) else manual ?: fit
+            val target=if(following) (manual ?: fit).centered(latest) else manual ?: fit
             LaunchedEffect(following,latest) {
                 if(following) {
                     chosen=-1
-                    manual=camera
+                    manual=target
+                }
+            }
+            var camera by remember(live) { mutableStateOf(target) }
+            LaunchedEffect(target) {
+                val from=camera
+                if(from!=target) {
+                    androidx.compose.animation.core.animate(0f,1f,
+                        animationSpec=androidx.compose.animation.core.tween(310)) { t,_ ->
+                        camera=from.towards(target,t.toDouble())
+                    }
+                    camera=target
                 }
             }
             val current by rememberUpdatedState(camera)
@@ -308,11 +335,15 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean,zoom:Do
                     val sx=w.toDouble()/size.width
                     val sy=h.toDouble()/size.height
                     if(following) {
-                        if(zoom!=1f) manual=(manual ?: current).move(0.0,0.0,0.0,0.0,zoom.toDouble())
+                        if(zoom!=1f) {
+                            camera=camera.move(0.0,0.0,0.0,0.0,zoom.toDouble())
+                            manual=camera
+                        }
                         return@detectTransformGestures
                     }
-                    manual=(manual ?: current).move(center.x*sx-w*.5,center.y*sy-h*.5,
+                    camera=camera.move(center.x*sx-w*.5,center.y*sy-h*.5,
                         pan.x*sx,pan.y*sy,zoom.toDouble())
+                    manual=camera
                 }
             }.pointerInput(w,h,following) {
                 detectTapGestures(onDoubleTap={ tap ->
@@ -343,7 +374,7 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean,zoom:Do
                         if(linked) routeSegment(at(i-1),at(i),streets,camera.level)
                     }
                 }
-                val split=camera.level>=15.5
+                val detailed=camera.level>=15.5
                 fun point(i:Int,selectedPoint:Boolean) {
                     val pos=at(i)
                     val room=42.dp.toPx()
@@ -351,18 +382,20 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean,zoom:Do
                         ((i==0 || (pos-at(i-1)).getDistance()>room) &&
                          (i==points.lastIndex || (pos-at(i+1)).getDistance()>room)))
                     val radius=when {
-                        !split -> if(selectedPoint) 5.dp else 3.dp
+                        !detailed -> if(selectedPoint) 5.dp else 3.dp
                         showLabel -> if(selectedPoint) 19.dp else 16.dp
                         selectedPoint -> 10.dp
                         else -> 6.dp
                     }.toPx()
-                    signalPoint(pos,pins[i],radius,split,if(showLabel) labelPaint else null)
+                    signalPoint(pos,pins[i],radius,detailed,if(showLabel) labelPaint else null)
                 }
                 if(!transient) {
                     for(i in points.indices) if(i!=index) point(i,false)
                     point(index,true)
                 }
                 if(tracking!=null) {
+                    val position=view.position(latest)
+                    val center=Offset(position.x*size.width,position.y*size.height)
                     drawCircle(carbonBlue.copy(alpha=.24f),18.dp.toPx(),center)
                     val ring=if(!transient && camera.level>=17) 26.dp else 14.dp
                     drawCircle(Color(0xff1761d4),ring.toPx(),center,style=Stroke(2.dp.toPx()))
@@ -384,7 +417,7 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean,zoom:Do
             }
             Column(Modifier.align(Alignment.BottomEnd).padding(end=8.dp,bottom=if(streets) 46.dp else 12.dp)) {
                 for(up in listOf(true,false)) FilledTonalIconButton(
-                    onClick={manual=current.move(0.0,0.0,0.0,0.0,if(up) 2.0 else .5)},
+                    onClick={manual=target.move(0.0,0.0,0.0,0.0,if(up) 2.0 else .5)},
                     modifier=Modifier.semantics { contentDescription=if(up) "Zoom in" else "Zoom out" },
                     enabled=if(up) camera.level<19 else camera.level>0
                 ) { Text(if(up) "+" else "−",fontSize=23.sp) }
@@ -397,8 +430,9 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean,zoom:Do
         if(!transient) Row(Modifier.fillMaxWidth().background(Color(0xff12223a))
             .clickable {layers=true}.horizontalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=8.dp),
             horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
-            Text("S1 │ S2",Modifier.background(outline,RoundedCornerShape(12.dp))
-                .semantics { contentDescription="Left half SIM 1, right half SIM 2" }
+            val single=pins[index].singleSlot
+            Text(if(single==null) "S1 │ S2" else "S$single",Modifier.background(outline,RoundedCornerShape(12.dp))
+                .semantics { contentDescription=if(single==null) "Left half SIM 1, right half SIM 2" else "SIM $single" }
                 .padding(horizontal=8.dp,vertical=5.dp),color=Color.White,fontSize=12.sp)
             for(pin in listOf(Pin.GOOD,Pin.FAIR,Pin.POOR,Pin.UNKNOWN)) {
                 Text("● "+pin.title,color=pin.color,fontSize=12.sp)
@@ -439,7 +473,7 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean,zoom:Do
     if(layers) AlertDialog(onDismissRequest={layers=false},title={Text("Map layers")},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("Zoom in for signal quality · RSRQ")
-        Text("Left half · S1     Right half · S2",color=muted)
+        Text(pins[index].singleSlot?.let { "Full circle · SIM $it" } ?: "Left half · S1     Right half · S2",color=muted)
         Text("● Good    ≥ −10 dB",color=Pin.GOOD.color)
         Text("● Fair       −15 to below −10 dB",color=Pin.FAIR.color)
         Text("● Poor     < −15 dB",color=Pin.POOR.color)

@@ -4,6 +4,15 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class LiveMapTest {
+    @Test fun fullCircleRequiresOneObservedAndOneActiveSim() {
+        assertEquals(1,fullCircleSlot(1,1))
+        assertEquals(2,fullCircleSlot(2,1))
+        assertEquals(2,fullCircleSlot(2,null))
+        assertNull(fullCircleSlot(1,2))
+        assertNull(fullCircleSlot(null,2))
+        assertNull(fullCircleSlot(0,1))
+    }
+
     @Test fun followingCentersTheNewestPointWithoutChangingZoom() {
         val point=Geo(35.7,51.4)
         val camera=Camera(.4,.4,16.5).centered(point)

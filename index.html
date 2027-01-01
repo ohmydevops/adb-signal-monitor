@@ -10,6 +10,14 @@
 #adbSafety::after{content:"";position:absolute;bottom:0;left:0;height:2px;width:100%;background:#efbc67;transform-origin:left;animation:safetyTime 10s linear forwards}
 @keyframes safetyTime{to{transform:scaleX(0)}}
 @media(prefers-reduced-motion:reduce){#adbSafety::after{display:none}}
+
+@keyframes revealPane{from{opacity:0;transform:translateY(6px)}}
+@media(prefers-reduced-motion:no-preference){
+ main:not([hidden]),.panel:not([hidden]),#combined:not([hidden]),dialog[open],#reading:not([hidden]){animation:revealPane .22s ease-out}
+ button,nav a{transition:background-color .18s,color .18s,border-color .18s,transform .15s}
+ button:active{transform:scale(.98)}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>
 <dialog id=recovery aria-labelledby=recoverTitle>
 <h3 id=recoverTitle>Phone disconnected</h3>
@@ -356,6 +364,20 @@ function fleetMode(){
  document.querySelector('main').hidden=!home||all
  if(all)drawFleet()
 }
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
+// Ease the viewport only. Every trace still uses its original readings and timestamps.
+function chartRange(canvas,a,b){
+ const now=performance.now()
+ let state=canvas.range
+ if(!state||reduceMotion.matches||now-state.last>1200){
+   state=canvas.range={a,b,start:now,from:[a,b]}
+ }
+ const t=1-Math.pow(1-Math.min(1,(now-state.start)/280),3)
+ const visible=[state.a,state.b].map((v,i)=>state.from[i]+(v-state.from[i])*t)
+ if(state.a!==a||state.b!==b)state=canvas.range={a,b,start:now,from:visible}
+ state.last=now
+ return visible
+}
 function drawFleet(){
  const canvas=el('allTrend'),w=canvas.clientWidth,h=canvas.clientHeight,z=devicePixelRatio
  if(!w||!h)return
@@ -368,13 +390,13 @@ function drawFleet(){
   color:colorFor(i,slot),points:(p.series||[]).filter(a=>end-a[0]<=60).map(a=>[a[0],a[slot+1]])
  })))
  const values=lines.flatMap(l=>l.points.map(a=>a[1])).filter(Number.isFinite)
- const low=values.length?Math.floor((Math.min(...values)-2)/5)*5:-115
- const high=values.length?Math.ceil((Math.max(...values)+2)/5)*5:-75
+ const [low,high]=chartRange(canvas,values.length?Math.floor((Math.min(...values)-2)/5)*5:-115,
+ values.length?Math.ceil((Math.max(...values)+2)/5)*5:-75)
  const x=t=>40+(w-52)*(1-(end-t)/60),y=v=>14+(h-44)*(high-v)/(high-low)
  ctx.font='12px system-ui';ctx.textBaseline='middle'
  const step=Math.max(5,5*Math.ceil((high-low)/30))
- for(let v=low;v<=high;v+=step){
-  ctx.fillStyle='#97abc2';ctx.fillText(v,0,y(v))
+ for(let v=Math.ceil(low/5)*5;v<=high;v+=step){
+  ctx.fillStyle='#97abc2';ctx.fillText(Math.round(v),0,y(v))
   ctx.fillStyle='#273648';ctx.fillRect(40,y(v),w-52,1)
  }
  for(let n=60;n>=0;n-=w<460?20:10){
@@ -667,8 +689,12 @@ function draw(){
  if(live&&now-last>5)render(null,'No fresh readings. Check the phone connection.')
  samples=samples.filter(a=>now-a.t<=60)
  if(document.querySelector('main').hidden||document.hidden)return
- el('clock').textContent=new Date().toTimeString().slice(0,5)
+ const clockText=new Date().toTimeString().slice(0,5)
+ if(el('clock').textContent!==clockText)el('clock').textContent=clockText
+ if(draw.last!==last){
+ draw.last=last
  el('stamp').textContent=last?'Updated '+new Date(last*1000).toLocaleTimeString('en-GB'):'Waiting for phone'
+ }
  const canvas=el('trend'),w=canvas.clientWidth,h=canvas.clientHeight,z=devicePixelRatio,ctx=canvas.getContext('2d')
  if(canvas.width!==Math.round(w*z)||canvas.height!==Math.round(h*z)){
    canvas.width=Math.round(w*z);canvas.height=Math.round(h*z)
@@ -679,13 +705,13 @@ function draw(){
  const left=38,right=w-12,bottom=h-32
  const values=samples.flatMap(a=>a.s.map(sim=>sim[2])).filter(Number.isFinite)
  const min=values.length?Math.min(...values):-100,max=values.length?Math.max(...values):-80
- const step=Math.max(5,Math.ceil((max-min+5)/20)*5)
- const top=Math.round((min+max)/(2*step))*step+2*step
+ const stride=Math.max(5,Math.ceil((max-min+5)/20)*5)
+ const [top,step]=chartRange(canvas,Math.round((min+max)/(2*stride))*stride+2*stride,stride)
  const x=t=>right-(end-t)*(right-left)/span,y=v=>14+(top-v)*(bottom-14)/(4*step)
  ctx.font='12px system-ui';ctx.textBaseline='middle'
  for(let j=0;j<=4;j++){
    const v=top-j*step
-   ctx.fillStyle='#97abc2';ctx.fillText(v,0,y(v))
+   ctx.fillStyle='#97abc2';ctx.fillText(Math.round(v),0,y(v))
    ctx.fillStyle='#273648';ctx.fillRect(left,Math.round(y(v)),right-left,1)
  }
  const ticks=w<400?3:6
@@ -806,11 +832,26 @@ async function tick(){
  setTimeout(tick,900)
 }
 render(null);tick();watchRoute()
-setInterval(()=>{
+let frameId,slowTimer,paintedAt=-Infinity
+function paintDashboard(now){
  if(document.hidden)return
- if(document.body.classList.contains('groupView'))drawFleet()
- else draw()
-},matchMedia('(prefers-reduced-motion: reduce)').matches?1000:50)
+ if(now-paintedAt>=1000/60-1){
+   if(document.body.classList.contains('groupView'))drawFleet()
+   else draw()
+   paintedAt=now
+ }
+ if(reduceMotion.matches||document.querySelector('main').hidden&&el('combined').hidden)
+   slowTimer=setTimeout(resumeDashboard,1000)
+ else frameId=requestAnimationFrame(paintDashboard)
+}
+function resumeDashboard(){
+ clearTimeout(slowTimer)
+ cancelAnimationFrame(frameId)
+ paintedAt=-Infinity
+ if(!document.hidden)frameId=requestAnimationFrame(paintDashboard)
+}
+document.addEventListener('visibilitychange',resumeDashboard)
+reduceMotion.addEventListener('change',resumeDashboard)
 function networkLabel(n){
  const rat=n?.registered
  if(n?.nr==='connected')return '4G + 5G NSA'
@@ -1127,6 +1168,7 @@ function navigate(){
  if(id==='settings')sizes()
  if(id==='history'&&db)historyView().catch(statusError)
  window.scrollTo(0,0)
+ resumeDashboard()
 }
 addEventListener('hashchange',navigate)
 addEventListener('load',navigate)

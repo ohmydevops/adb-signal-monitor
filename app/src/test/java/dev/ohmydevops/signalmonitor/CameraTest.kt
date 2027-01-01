@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CameraTest {
+    @Test fun cameraMovesBetweenEndpoints() {
+        val a=Camera(.25,.25,12.0)
+        val b=Camera(.75,.5,14.0)
+        assertEquals(a,a.towards(b,0.0))
+        assertEquals(Camera(.5,.375,13.0),a.towards(b,.5))
+        assertEquals(b,a.towards(b,1.0))
+    }
     @Test fun pinchKeepsTheAnchorAndAppliesPan() {
         val a=Camera(.5,.5,12.0)
         val b=a.move(20.0,30.0,5.0,-10.0,2.0)

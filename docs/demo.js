@@ -13,7 +13,8 @@ const ctx = canvas.getContext('2d')
 const all = demo.querySelector('#all')
 const pause = demo.querySelector('#pause')
 let selected = -1
-let paused = matchMedia('(prefers-reduced-motion: reduce)').matches
+const motion = matchMedia('(prefers-reduced-motion: reduce)')
+let paused = motion.matches
 
 const plot = demo.querySelector('#plot')
 const handset = demo.querySelector('#handset')
@@ -62,6 +63,7 @@ const buttons = phones.map((name, index) => {
 })
 
 function select(index) {
+  const changed = selected !== index
   selected = index
   plot.classList.toggle('focus', index >= 0)
   handset.hidden = index < 0
@@ -70,6 +72,11 @@ function select(index) {
   buttons.forEach((button, i) => button.setAttribute('aria-pressed', i === index))
   all.setAttribute('aria-pressed', index === -1)
   draw()
+  if (changed && !motion.matches) {
+    plot.getAnimations().forEach(animation => animation.cancel())
+    plot.animate([{opacity: .35, transform: 'translateY(6px)'}, {opacity: 1, transform: 'none'}],
+      {duration: 240, easing: 'ease-out'})
+  }
 }
 
 function sample() {
@@ -148,7 +155,6 @@ document.querySelector('#preview').remove()
 let elapsed = 0
 let previous = 0
 let frame = 0
-const motion = matchMedia('(prefers-reduced-motion: reduce)')
 function paint() {
   draw(motion.matches ? 0 : elapsed / 1000)
 }
@@ -169,6 +175,14 @@ function syncAnimation() {
   previous = 0
   if (!paused && !document.hidden) frame = requestAnimationFrame(animate)
 }
+motion.addEventListener('change', () => {
+  if (motion.matches) {
+    paused = true
+    updateLabel()
+    syncAnimation()
+    paint()
+  }
+})
 pause.addEventListener('click', syncAnimation)
 document.addEventListener('visibilitychange', syncAnimation)
 new ResizeObserver(paint).observe(canvas)

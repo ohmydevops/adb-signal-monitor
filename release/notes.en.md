@@ -1,1 +1,1 @@
-Zoom in to see both SIMs in each map point. The left half shows SIM 1 and the right half shows SIM 2. Zoom out for a simple route view.
+Single-SIM readings now fill the entire map marker, including SIM 2. Dual-SIM readings keep both halves. Navigation, chart updates, map zoom and location follow now move more smoothly.
