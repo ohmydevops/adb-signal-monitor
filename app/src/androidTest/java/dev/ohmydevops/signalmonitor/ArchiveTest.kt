@@ -21,8 +21,10 @@ class ArchiveTest {
             check(groups.size==3)
             check(groups.take(2).all { !it.second.single().has("bars") && !it.second.single().has("rsrpDbm") })
             check(db.range(86400000,Window.DAY,false).isEmpty())
+            // Adjacent status bands meet at the change. Missing intervals stay blank.
+            check(groups.last().first==1000L && groups.last().second.single().getInt("rsrpDbm")==-87)
             check(db.coverage(0,Window.WEEK.duration)[1]==listOf(
-                Span(1000,1000,0),Span(6000,11000,1),Span(172801000,172801000,0),Span(172806000,172806000,0)))
+                Span(1000,6000,0),Span(6000,11000,1),Span(172801000,172801000,0),Span(172806000,172806000,0)))
             db.clear()
         }
     }
