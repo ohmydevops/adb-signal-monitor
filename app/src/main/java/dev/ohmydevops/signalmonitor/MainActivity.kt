@@ -61,7 +61,7 @@ class MainActivity:ComponentActivity() {
     }
 }
 
-@Composable private fun Line(label:String,value:Any?) {
+@Composable internal fun Line(label:String,value:Any?) {
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
         Text(label,Modifier.weight(1f),color=muted)
         Text(value?.toString()?:"—")
@@ -73,23 +73,33 @@ class MainActivity:ComponentActivity() {
     val points by Monitor.samples.collectAsState()
     val recording by Monitor.recording.collectAsState()
     val last=points.lastOrNull()
-    val tabs=listOf("Overview","Details","History","Speed test","Settings","Learn")
+    val tabs=listOf("Overview","Details","History","Speed test","Settings","Learn","Map")
     var tab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(tab) { Monitor.update(c,overview=tab==0) }
     val permission=rememberLauncherForActivityResult(RequestPermission()) {}
     val drawer=rememberDrawerState(DrawerValue.Closed)
     val scope=rememberCoroutineScope()
+    val updates=remember { Updates(c.applicationContext) }
+    val owner=LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while(isActive) {
+                updates.check(auto=true)
+                delay(3600000)
+            }
+        }
+    }
     ModalNavigationDrawer(drawerState=drawer,gesturesEnabled=drawer.isOpen,drawerContent={
         ModalDrawerSheet(drawerContainerColor=panel) {
             Text("Signal Monitor",Modifier.padding(24.dp),fontWeight=FontWeight.Bold,fontSize=22.sp)
             tabs.forEachIndexed { i,t ->
-                NavigationDrawerItem(icon={MenuIcon(i,if(tab==i) carbonBlue else muted)},label={Text(t)},selected=tab==i,
+                NavigationDrawerItem(icon={MenuIcon(i,if(tab==i) carbonBlue else muted)},label={Text(if(i==4 && updates.available) "Settings · Update" else t)},selected=tab==i,
                     modifier=Modifier.padding(horizontal=12.dp,vertical=2.dp),
                     onClick={tab=i; scope.launch { drawer.close() }})
             }
         }
     }) {
-    Column(Modifier.safeDrawingPadding().padding(horizontal=16.dp)) {
+    Column(Modifier.safeDrawingPadding().padding(horizontal=if(tab==6) 0.dp else 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
             IconButton({scope.launch { drawer.open() }},Modifier.semantics { contentDescription="Open menu" }) {
                 Canvas(Modifier.size(22.dp)) {
@@ -97,9 +107,10 @@ class MainActivity:ComponentActivity() {
                 }
             }
             Text(if(tab==0) "Signal Monitor" else tabs[tab],Modifier.weight(1f),fontSize=21.sp,fontWeight=FontWeight.Bold)
-            Text(when { last==null -> "Loading"; last.error!=null -> "No data"; recording -> "● Recording"; else -> "● Live" },color=carbonBlue)
+            if(updates.available && tab!=4) TextButton({tab=4}) { Text("Update") }
+            else if(tab<=1) Text(when { last==null -> "Loading"; last.error!=null -> "No data"; recording -> "● Recording"; else -> "● Live" },color=carbonBlue)
         }
-        if(tab==5) Guide() else if(tab==2) History() else
+        if(tab==6) Timeline(true) { _,_,_,_ -> } else if(tab==5) Guide() else if(tab==2) History() else
         key(tab) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical=12.dp),
                 verticalArrangement=Arrangement.spacedBy(14.dp)) {
@@ -130,7 +141,7 @@ class MainActivity:ComponentActivity() {
                     }
 
                     3 -> Speed()
-                    4 -> Options(recording,last?.sims?.isNotEmpty()==true)
+                    4 -> { UpdatePanel(updates); Options(recording,last?.sims?.isNotEmpty()==true) }
                 }
             }
         }
@@ -250,32 +261,52 @@ class MainActivity:ComponentActivity() {
 }
 
 internal fun summary(j:JSONObject)=if(j.has("network"))
-    "%s  ·  ↓ %.2f  ↑ %.2f Mbps".format(j.getString("network"),j.getDouble("downMbps"),j.getDouble("upMbps"))
+    j.optString("network")+" · "+if(j.has("error")) j.optString("error") else
+        "↓ %.2f  ↑ %.2f Mbps".format(j.optDouble("downMbps"),j.optDouble("upMbps"))
 else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("radio")}   "+(j.opt("rsrpDbm")?.let { "$it dBm" }?:"—")
+
+@Composable internal fun NumberRow(id:Int,reader:(suspend ()->String?)?=null) {
+    val c=LocalContext.current
+    var show by remember(id) { mutableStateOf(false) }
+    var denied by remember(id) { mutableStateOf(false) }
+    val ask=rememberLauncherForActivityResult(RequestPermission()) { show=it; denied=!it }
+    var value by remember(id,show) { mutableStateOf<String?>(null) }
+    LaunchedEffect(id,show) {
+        if(show) value=withContext(Dispatchers.IO) { if(reader!=null) reader() else readNumber(c,id) } ?: "Unavailable"
+    }
+    val owner=LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer=androidx.lifecycle.LifecycleEventObserver { _,event ->
+            if(event==Lifecycle.Event.ON_STOP) show=false
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Text(when {
+            show -> value ?: "…"
+            denied -> "Access denied"
+            else -> "SIM number  ••••"
+        },Modifier.weight(1f).horizontalScroll(rememberScrollState()),maxLines=1,color=if(show) carbonBlue else muted)
+        TextButton({
+            if(show) show=false
+            else if(reader!=null || c.checkSelfPermission(READ_PHONE_NUMBERS)==android.content.pm.PackageManager.PERMISSION_GRANTED) show=true
+            else ask.launch(READ_PHONE_NUMBERS)
+        },Modifier.width(88.dp)) { Text(if(show) "Hide" else "Show") }
+    }
+}
 
 @Composable private fun Speed() {
     val c=LocalContext.current
-    val scope=rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
     var info by remember { mutableStateOf(Connection()) }
-    var reveal by remember { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<JSONObject?>(null) }
     val owner=LocalLifecycleOwner.current
-    val ask=rememberLauncherForActivityResult(RequestPermission()) { allowed ->
-        reveal=allowed && c.checkSelfPermission(READ_PHONE_NUMBERS)==android.content.pm.PackageManager.PERMISSION_GRANTED
-        denied=!allowed
-    }
-    LaunchedEffect(owner,reveal) {
+    val ask=rememberLauncherForActivityResult(RequestPermission()) { denied=!it }
+    LaunchedEffect(owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            try {
-                while(isActive) {
-                    info=withContext(Dispatchers.IO) { connection(c,reveal) }
-                    delay(1000)
-                }
-            } finally {
-                info=Connection()
+            while(isActive) {
+                info=withContext(Dispatchers.IO) { connection(c) }
+                delay(1000)
             }
         }
     }
@@ -289,12 +320,7 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
             TextButton({ask.launch(READ_PHONE_STATE)}) { Text("Allow SIM access") }
         } else if(info.sim!="Unavailable") {
             if(info.path!="Mobile data") Text("The data SIM may differ from the current internet route.",color=muted)
-            if(reveal) Line("Reported number",info.number ?: "Unavailable")
-            TextButton({
-                if(reveal) reveal=false
-                else if(c.checkSelfPermission(READ_PHONE_NUMBERS)==android.content.pm.PackageManager.PERMISSION_GRANTED) reveal=true
-                else ask.launch(READ_PHONE_NUMBERS)
-            }) { Text(if(reveal) "Hide number" else "Show SIM number") }
+            info.subId?.let { key(it) { NumberRow(it) } }
         }
         if(denied) Text("Permission denied. You can still run a speed test.",color=muted)
         info.radio?.let {
@@ -304,33 +330,7 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
             it.noise?.let { v -> Line(if(it.radio=="5G NR") "SINR" else "RSSNR","$v dB") }
         }
     }
-    Panel("Internet speed") {
-        Text("Tests the current Android network with Cloudflare. Uses about 5 MB. To change SIM, select it in Android settings and turn off Wi-Fi.",color=muted)
-
-        Button({
-            busy=true
-            result=null
-            status="Testing…"
-            scope.launch {
-                result=runCatching { withContext(Dispatchers.IO) {
-                    speed(c).also { Monitor.db.save(System.currentTimeMillis(),0,it) }
-                } }.getOrNull()
-                status=if(result==null) "Test interrupted or save failed. Check your route and retry." else ""
-                busy=false
-            }
-        },enabled=!busy) { Text("Run speed test") }
-        if(busy) LinearProgressIndicator()
-        if(status.isNotEmpty()) Text(status)
-        result?.let { r ->
-            Line("Tested route",r.getString("network"))
-            Line("Download","%.2f Mbps".format(r.getDouble("downMbps")))
-            Line("Upload","%.2f Mbps".format(r.getDouble("upMbps")))
-            Line("Median HTTPS time","%.0f ms".format(r.getDouble("httpsMs")))
-            Line("Mean time variation","%.1f ms".format(r.getDouble("variationMs")))
-            Line("HTTPS responses","${r.getInt("responses")} / 5")
-            Text("Lower times and less variation mean more consistent responses. HTTPS timings include connection overhead.",color=muted)
-        }
-    }
+    SpeedResults()
 }
 
 @Composable private fun Options(recording:Boolean,ready:Boolean) {
@@ -352,7 +352,7 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text("Include location",Modifier.weight(1f))
             Switch(gps,{ on ->
-                if(!on) Gps.stop()
+                if(!on) { Gps.stop(); if(recording) start() }
                 else if(Gps.allowed(c)) Gps.start(c)
                 else location.launch(arrayOf(ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION))
             },enabled=!recording || gps)
@@ -360,9 +360,18 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
         Text(if(recording && !gps) "Stop recording before enabling GPS." else
             "For this session only. Fresh GPS fixes are saved with signal readings and included in JSON exports. GPS uses extra battery.",color=muted)
     }
-    Panel("Background recording") {
+    val seconds by Monitor.seconds.collectAsState()
+    Panel("Recording") {
+        Text("Save readings every",color=muted)
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            for(n in listOf(5,10,30,60)) FilterChip(seconds==n,{
+                prefs.edit().putInt("seconds",n).apply()
+                Monitor.seconds.value=n
+                if(recording) start()
+            },{Text(if(n==60) "1 min" else "$n s")})
+        }
         Row(verticalAlignment=Alignment.CenterVertically) {
-            Text("Record every 5 seconds",Modifier.weight(1f))
+            Text("Record in background",Modifier.weight(1f))
             Switch(recording,{ on ->
                 if(!on) c.stopService(service)
                 else if(Build.VERSION.SDK_INT>=33 && c.checkSelfPermission(POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) notify.launch(POST_NOTIFICATIONS)
@@ -405,6 +414,6 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
     Text(message,color=carbonBlue)
     if(clear) AlertDialog(onDismissRequest={clear=false},title={Text("Delete all readings and tests?")},
         text={Text("This cannot be undone. New readings will continue.")},
-        confirmButton={TextButton({clear=false; runTask { Monitor.db.clear(); Monitor.samples.value=emptyList() }}) {Text("Delete")}},
+        confirmButton={TextButton({clear=false; runTask { Monitor.db.clear(); java.io.File(c.cacheDir,"streets").deleteRecursively(); Monitor.samples.value=emptyList() }}) {Text("Delete")}},
         dismissButton={TextButton({clear=false}) {Text("Cancel")}})
 }

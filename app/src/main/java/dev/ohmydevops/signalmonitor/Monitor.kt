@@ -76,12 +76,12 @@ class Archive(c:Context):SQLiteOpenHelper(c,"monitor.db",null,1) {
     fun save(time:Long,slot:Int,data:JSONObject) {
         writableDatabase.execSQL("INSERT OR REPLACE INTO history VALUES(?,?,?)",arrayOf<Any>(time,slot,data.toString()))
     }
-    fun saveSignals(time:Long,sims:List<Reading>,fix:JSONObject?) {
+    fun saveSignals(time:Long,sims:List<Reading>,fix:JSONObject?,seconds:Int=10) {
         if(sims.isEmpty()) return
         val db=writableDatabase
         db.beginTransaction()
         try {
-            for(sim in sims) save(time,sim.slot,sim.json().apply { if(fix!=null) put("location",fix) })
+            for(sim in sims) save(time,sim.slot,sim.json().put("intervalSeconds",seconds).apply { if(fix!=null) put("location",fix) })
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }
@@ -117,44 +117,4 @@ fun route(c:Context,n:Network?):String {
         caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
         else -> "Other"
     }
-}
-
-fun speed(c:Context):JSONObject {
-    val cm=c.getSystemService(ConnectivityManager::class.java)!!
-    val net=cm.activeNetwork ?: error("Offline")
-    val label=route(c,net)
-    fun transfer(size:Int,upload:Boolean):Double {
-        val path=if(upload) "__up" else "__down?bytes=$size"
-        val h=net.openConnection(URL("https://speed.cloudflare.com/$path")) as HttpURLConnection
-        h.connectTimeout=10000
-        h.readTimeout=15000
-        h.useCaches=false
-        h.instanceFollowRedirects=false
-        h.setRequestProperty("Accept-Encoding","identity")
-        val start=System.nanoTime()
-        try {
-            if(upload) {
-                h.doOutput=true
-                h.setFixedLengthStreamingMode(size)
-                h.outputStream.use { it.write(ByteArray(size)) }
-            }
-            check(h.responseCode in 200..299)
-            val bytes=h.inputStream.use { it.copyTo(object:java.io.OutputStream(){
-                override fun write(b:Int) {}
-                override fun write(b:ByteArray,off:Int,len:Int) {}
-            }) }
-            check((upload || bytes==size.toLong()) && net==cm.activeNetwork && label==route(c,net))
-            val elapsed=System.nanoTime()-start
-            return if(size==0) elapsed/1e6 else size*8000.0/elapsed
-        } finally { h.disconnect() }
-    }
-    val times=List(5) {
-        try { transfer(0,false) } catch(_:java.io.IOException) { null }
-    }.filterNotNull()
-    check(times.size>=2)
-    val sorted=times.sorted()
-    val median=(sorted[(times.size-1)/2]+sorted[times.size/2])/2
-    val variation=times.zipWithNext { a,b -> kotlin.math.abs(b-a) }.average()
-    return JSONObject().put("responses",times.size).put("httpsMs",median)
-        .put("variationMs",variation).put("network",label).put("downMbps",transfer(4000000,false)).put("upMbps",transfer(1000000,true))
 }

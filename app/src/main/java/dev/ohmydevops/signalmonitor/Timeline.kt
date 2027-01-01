@@ -1,5 +1,6 @@
 package dev.ohmydevops.signalmonitor
 
+import androidx.compose.foundation.*
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.*
@@ -23,8 +24,8 @@ internal enum class Window(val label:String,val minutes:Int,val step:Int) {
 
 // A bucket represents one real instant, including all SIMs at that instant.
 // No JSON1 dependency on older Android SQLite versions.
-internal fun Archive.range(start:Long,window:Window,map:Boolean):Groups {
-    val width=window.bucket.coerceAtLeast(1)
+internal fun Archive.range(start:Long,window:Window,map:Boolean,step:Int=window.step):Groups {
+    val width=(step*60000L).coerceAtLeast(1)
     val where=if(map) """AND slot>0 AND instr(data,'"location":{')>0""" else ""
     val sql="""SELECT time,data FROM history WHERE time IN (
         SELECT max(time) FROM history WHERE time>=? AND time<? $where
@@ -37,24 +38,59 @@ internal fun Archive.range(start:Long,window:Window,map:Boolean):Groups {
     }
 }
 
-@Composable internal fun Timeline(map:Boolean,body:@Composable (Groups,Long,Window)->Unit) {
+internal fun connected(a:Long,b:Long,seconds:Int) = b-a in 1..(seconds*1000L+3500L)
+
+@Composable internal fun Timeline(map:Boolean,filters:@Composable ()->Unit={},body:@Composable (Groups,Long,Window,Int)->Unit) {
     val c=LocalContext.current
     var ordinal by rememberSaveable { mutableIntStateOf(Window.FIVE.ordinal) }
     val window=Window.entries[ordinal]
     var end by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()+1) }
     val start=end-window.duration
+    var live by rememberSaveable { mutableStateOf(map) }
+    val opened=rememberSaveable { System.currentTimeMillis() }
+    var resolution by rememberSaveable { mutableIntStateOf(-1) }
+    val step=if(resolution<0) window.step else resolution
     var failed by remember { mutableStateOf(false) }
-    var rows by remember(start,window,map) { mutableStateOf<Groups?>(null) }
-    LaunchedEffect(start,window,map) {
+    var rows by remember(start,window,map,step,live) { mutableStateOf<Groups?>(null) }
+    LaunchedEffect(start,window,map,step,live) {
         failed=false
-        try { rows=withContext(Dispatchers.IO) { Monitor.db.range(start,window,map) } }
+        try {
+            if(live) {
+                var next=opened
+                var accumulated:Groups=emptyList()
+                Monitor.saved.collect { saved ->
+                    if(saved>=next) {
+                        val chunk=withContext(Dispatchers.IO) {
+                            Monitor.db.readableDatabase.rawQuery(
+                                """SELECT time,data FROM history WHERE time>=? AND time<=? AND slot>0 AND instr(data,'"location":{')>0 ORDER BY time,slot""",
+                                arrayOf(next.toString(),saved.toString())).use { cursor ->
+                                val groups=linkedMapOf<Long,MutableList<JSONObject>>()
+                                while(cursor.moveToNext()) groups.getOrPut(cursor.getLong(0)){mutableListOf()}.add(JSONObject(cursor.getString(1)))
+                                groups.toList()
+                            }
+                        }
+                        next=saved+1
+                        accumulated=accumulated+chunk
+                    }
+                    rows=accumulated
+                }
+            } else rows=withContext(Dispatchers.IO) { Monitor.db.range(start,window,map,step) }
+        }
         catch(e:CancellationException) { throw e }
         catch(e:Exception) { failed=true }
     }
-    Panel(if(map) "Signal map" else "Signal charts") {
+    var choosing by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+        if(map) FilterChip(live,{live=true},{Text("Live")})
+        TextButton({choosing=true}) {
+            Text(if(live) "History ▾" else window.label+" · "+(if(step==0) "All" else "$step min")+" · Filters ▾")
+        }
+        if(!live) TextButton({end=System.currentTimeMillis()+1}) { Text("Latest") }
+    }
+    val controls:@Composable ()->Unit = {
         FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             Window.entries.forEach { w ->
-                FilterChip(w==window,{ordinal=w.ordinal},{Text(w.label)})
+                FilterChip(w==window,{ordinal=w.ordinal; if(resolution>=w.minutes || resolution==0 && w.minutes>360) resolution=-1},{Text(w.label)})
             }
         }
         Text(clock(start)+"  –  "+clock(end-1),fontSize=13.sp)
@@ -72,19 +108,41 @@ internal fun Archive.range(start:Long,window:Window,map:Boolean):Groups {
             }) { Text("Set start") }
             TextButton({end=minOf(end+window.duration,System.currentTimeMillis()+1)},enabled=end<System.currentTimeMillis()) { Text("Newer ›") }
         }
-        Text(if(window.step==0) "Every recorded "+(if(map) "GPS point" else "sample")
-            else "Last "+(if(map) "GPS point" else "signal and speed test")+" per ${window.step} min",color=muted,fontSize=13.sp)
+        Text("Show samples",color=muted)
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            for(n in listOf(-1,0,1,5,15,30,60).filter { it<window.minutes && (it!=0 || window.minutes<=360) }) {
+                FilterChip(resolution==n,{resolution=n},{Text(when(n) {
+                    -1 -> "Auto"
+                    0 -> "All"
+                    else -> "$n min"
+                })})
+            }
+        }
+        Text(if(step==0) "Every recorded "+(if(map) "GPS point" else "sample")
+            else "Last "+(if(map) "GPS point" else "signal and speed test")+" per $step min",color=muted,fontSize=13.sp)
     }
+    if(choosing) AlertDialog(onDismissRequest={choosing=false},
+        text={ Column(Modifier.verticalScroll(rememberScrollState())) { controls();filters() } },
+        confirmButton={ TextButton({choosing=false; live=false}) { Text("Done") } })
     val data=rows
     when {
         failed -> Text("Could not load readings.")
         data==null -> LinearProgressIndicator()
-        data.isEmpty() -> Text(if(map) "No GPS points in this range. Enable Include location in Settings and wait for a GPS fix." else "No readings in this range.",color=muted)
-        map -> RouteMap(data.asReversed(),window.bucket) { time ->
-            val bucketStart=start+(time-start)/window.bucket*window.bucket
-            ordinal=Window.FIVE.ordinal
-            end=if(window.step==5) bucketStart+Window.FIVE.duration else time+1
+        data.isEmpty() && live -> {
+            val status by Gps.status.collectAsState()
+            val seconds by Monitor.seconds.collectAsState()
+            Text("GPS · $status",color=carbonBlue)
+            Text(if(!Gps.enabled.value) "Enable Include location in Settings to map new readings."
+                else "Waiting for a signal reading with a fresh GPS fix · ${seconds}s interval.",color=muted)
         }
-        else -> body(data,start,window)
+        data.isEmpty() -> Text(if(map) "No GPS points in this range. Enable Include location in Settings and wait for a GPS fix." else "No readings in this range.",color=muted)
+        map -> RouteMap(if(live) data else data.asReversed(),if(live) 0 else step*60000L,live) { time ->
+            val bucket=step*60000L
+            val bucketStart=start+(time-start)/bucket*bucket
+            resolution=0
+            ordinal=Window.FIVE.ordinal
+            end=if(step==5) bucketStart+Window.FIVE.duration else time+1
+        }
+        else -> body(data,start,window,step)
     }
 }

@@ -1,6 +1,6 @@
 # Signal Monitor
 
-Desktop ADB dashboard and standalone Android app. Preserve desktop URLs, browser storage and probe identity. First independent Android release, dev.ohmydevops.signalmonitor, API 26+, English. Check a denied permission and a successful signal reading. Record while visible or during optional user-started foreground service monitoring. Refresh Overview every second and persist every five seconds. Keep SQLite v1 compatible on upgrade. Never infer coverage from missing readings.
+Desktop ADB dashboard and standalone Android app. Preserve desktop URLs, browser storage and probe identity. First independent Android release, dev.ohmydevops.signalmonitor, API 26+, English. Check a denied permission and a successful signal reading. Record while visible or during optional user-started foreground service monitoring. Refresh Overview every second and persist every ten seconds by default (5, 10, 30 or 60 seconds). Keep SQLite v1 compatible on upgrade. Never infer coverage from missing readings.
 
 ## Design system
 
@@ -10,4 +10,4 @@ Desktop discovery groups USB and Wi-Fi by hashed phone identity. Keep legacy his
 
 Pages uses a synthetic three-phone demo and separate Android and desktop guides. Keep SignalMonitor.apk alongside the versioned signed APK in each release for direct downloads.
 Android 1.3 uses carbon blue surfaces. Speed test polls only while resumed. Keep phone numbers out of persistence and exports.
-1.4 stores optional location inside existing per-SIM JSON. Missing fixes have no location field. Charts and maps select real timestamps per bucket. Map tiles require explicit opt-in.
+The app stores optional location inside existing per-SIM JSON. Missing fixes have no location field. Charts and maps select real timestamps per bucket. Map tiles require explicit opt-in.

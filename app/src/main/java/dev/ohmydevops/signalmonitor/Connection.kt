@@ -12,13 +12,13 @@ import android.telephony.TelephonyManager
 
 internal data class Connection(
     val path:String="Unknown", val vpn:String="Unknown", val access:String="Unknown",
-    val sim:String="Unavailable", val number:String?=null, val metered:String="Unknown",
+    val sim:String="Unavailable", val subId:Int?=null, val metered:String="Unknown",
     val radio:Reading?=null
 )
 
 @SuppressLint("MissingPermission")
 @Suppress("DEPRECATION")
-internal fun connection(c:Context, reveal:Boolean):Connection {
+internal fun connection(c:Context):Connection {
     val cm=c.getSystemService(ConnectivityManager::class.java) ?: return Connection()
     val net=cm.activeNetwork
     val caps=cm.getNetworkCapabilities(net)
@@ -52,11 +52,15 @@ internal fun connection(c:Context, reveal:Boolean):Connection {
         if(slot<1) return state
         val radio=runCatching { radios(c).singleOrNull { it.slot==slot } }.getOrNull()
         val name=radio?.name ?: sub.carrierName?.toString().orEmpty()
-        val number=if(reveal && c.checkSelfPermission(READ_PHONE_NUMBERS)==PERMISSION_GRANTED)
-            runCatching {
-                if(Build.VERSION.SDK_INT>=33) manager.getPhoneNumber(id)
-                else c.getSystemService(TelephonyManager::class.java)?.createForSubscriptionId(id)?.line1Number
-            }.getOrNull()?.takeIf { it.isNotBlank() } else null
-        state.copy(sim="SIM $slot · $name",number=number,radio=radio)
+        state.copy(sim="SIM $slot · $name",subId=id,radio=radio)
     }.getOrDefault(state)
+}
+
+@Suppress("DEPRECATION")
+internal fun readNumber(c:Context,id:Int):String? {
+    if(c.checkSelfPermission(READ_PHONE_NUMBERS)!=PERMISSION_GRANTED) return null
+    return runCatching {
+        if(Build.VERSION.SDK_INT>=33) c.getSystemService(SubscriptionManager::class.java)?.getPhoneNumber(id)
+        else c.getSystemService(TelephonyManager::class.java)?.createForSubscriptionId(id)?.line1Number
+    }.getOrNull()?.takeIf { it.isNotBlank() }
 }

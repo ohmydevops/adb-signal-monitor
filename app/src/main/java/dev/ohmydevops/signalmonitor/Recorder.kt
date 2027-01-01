@@ -5,6 +5,7 @@ import android.content.*
 import android.os.Build
 import android.os.SystemClock
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -13,9 +14,12 @@ data class Snapshot(val time:Long, val sims:List<Reading>, val error:String?=nul
 internal class SamplingClock {
     private var nextSave = 0L
 
-    fun saveDue(now:Long):Boolean {
+    private var interval=0L
+    fun saveDue(now:Long,period:Long=10000L):Boolean {
+        if(interval!=0L && period!=interval) nextSave+=period-interval
+        interval=period
         if(now < nextSave) return false
-        nextSave = now + 5000L
+        nextSave = now + period
         return true
     }
 
@@ -29,13 +33,18 @@ object Monitor {
     private val clock=SamplingClock()
     private val worker=Dispatchers.IO.limitedParallelism(1)
     val samples=MutableStateFlow<List<Snapshot>>(emptyList())
+    val seconds=MutableStateFlow(10)
+    val saved=MutableStateFlow(0L)
     val recording=MutableStateFlow(false)
     private var visible=false
     private var job:Job?=null
     lateinit var db:Archive
     fun update(c:Context,screen:Boolean?=null,background:Boolean?=null,overview:Boolean?=null) {
         val app=c.applicationContext
-        if(!::db.isInitialized) db=Archive(app)
+        if(!::db.isInitialized) {
+            db=Archive(app)
+            seconds.value=app.getSharedPreferences("prefs",0).getInt("seconds",10)
+        }
         screen?.let { visible=it }
         overview?.let { dashboard=it }
         live.value=visible && dashboard
@@ -51,7 +60,8 @@ object Monitor {
             var pruneAt=0L
             while(isActive) {
                 val start=SystemClock.elapsedRealtime()
-                val save=clock.saveDue(start)
+                val period=seconds.value
+                val save=clock.saveDue(start,period*1000L)
                 val now=System.currentTimeMillis()
                 val point=try {
                     if(start>=pruneAt) {
@@ -62,7 +72,8 @@ object Monitor {
                     ensureActive()
                     if(save) {
                         val fix=Gps.sample(app,start)
-                        db.saveSignals(now,sims,fix)
+                        db.saveSignals(now,sims,fix,period)
+                        if(fix!=null && sims.isNotEmpty()) saved.value=now
                     }
                     Snapshot(now,sims,if(sims.isEmpty()) "No active SIM detected" else null)
                 } catch(e:SecurityException) {
@@ -76,7 +87,7 @@ object Monitor {
                 while(isActive) {
                     val fast=live.value
                     val wait=clock.nextRead(start,fast)-SystemClock.elapsedRealtime()
-                    if(wait<=0 || withTimeoutOrNull(wait) { live.first { it!=fast } }==null) break
+                    if(wait<=0 || withTimeoutOrNull(wait) { combine(live,seconds) { l,s -> l!=fast || s!=period }.first { it } }==null) break
                 }
             }
         }
@@ -95,7 +106,7 @@ class Recorder:Service() {
         val stop=PendingIntent.getService(this,0,Intent(this,Recorder::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
         val gps=Gps.enabled.value && Gps.allowed(this)
         val note=Notification.Builder(this,"signal").setSmallIcon(R.drawable.mark)
-            .setContentTitle("Recording signal every 5 seconds").setContentText(if(gps) "Signal and GPS · Saved on this phone" else "Saved on this phone")
+            .setContentTitle("Recording signal every ${Monitor.seconds.value} seconds").setContentText(if(gps) "Signal and GPS · Saved on this phone" else "Saved on this phone")
             .setContentIntent(PendingIntent.getActivity(this,1,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true).addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?,"Stop",stop).build()).build()
         val special=if(Build.VERSION.SDK_INT>=34) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0

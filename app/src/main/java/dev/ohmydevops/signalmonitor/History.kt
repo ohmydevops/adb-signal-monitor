@@ -33,6 +33,7 @@ import java.util.Date
                 val y=6+6*i
                 line(2,y,x-2,y); ring(x,y,2); line(x+2,y,22,y)
             }
+            6 -> { ring(12,9,6); ring(12,9,2); line(7,13,12,22); line(17,13,12,22) }
             else -> for(x in listOf(2,22)) {
                 line(12,7,x,4);line(x,4,x,18);line(x,18,12,21);line(12,7,12,21)
             }
@@ -42,7 +43,8 @@ import java.util.Date
 
 private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · dB",
     "snrDb" to "RSSNR / SINR · dB","rssiDbm" to "RSSI · dBm","bars" to "Signal bars",
-    "downMbps" to "Download · Mbps","upMbps" to "Upload · Mbps")
+    "downMbps" to "Download · Mbps","upMbps" to "Upload · Mbps",
+    "httpsMs" to "HTTPS · ms","variationMs" to "Variation · ms")
 
 
 @Composable internal fun History() {
@@ -69,13 +71,13 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
     }
     val page=data.orEmpty().take(60)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        for(name in listOf("Chart","Map","List")) FilterChip(mode==name,{mode=name},{Text(name)})
-        TextButton({cursors=longArrayOf(Long.MAX_VALUE);retry++}) { Text("Latest") }
+        for(name in listOf("Chart","List")) FilterChip(mode==name,{mode=name},{Text(name)})
+        if(mode=="List") TextButton({cursors=longArrayOf(Long.MAX_VALUE);retry++}) { Text("Latest") }
     }
     if(mode!="List") {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             key(retry) {
-                Timeline(mode=="Map") { rows,start,window ->
+                Timeline(false,filters={
                     Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         for(i in 1..2) FilterChip(slots and i!=0,{slots=slots xor i},{Text("SIM $i",color=ink(i))})
                     }
@@ -85,9 +87,11 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
                             FilterChip(enabled and flag!=0,{enabled=enabled xor flag},{Text(name.substringBefore(" ·"))})
                         }
                     }
+                    }) { rows,start,window,step ->
+                    Text(clock(start)+" – "+clock(start+window.duration-1),color=muted,fontSize=12.sp)
                     if(enabled==0) Text("Choose a measurement above.",color=muted)
                     metrics.keys.forEachIndexed { i,metric ->
-                        if(enabled and (1 shl i)!=0) Plot(rows,metric,slots,start,window)
+                        if(enabled and (1 shl i)!=0) Plot(rows,metric,slots,start,window,step)
                     }
                 }
             }
@@ -100,9 +104,9 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
         item {
             Panel("Signal history") {
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                    TextButton({cursors=cursors.copyOf(cursors.size-1)},enabled=cursors.size>1 && data!=null) {Text("‹ Newer")}
+                    if(mode=="List") TextButton({cursors=cursors.copyOf(cursors.size-1)},enabled=cursors.size>1 && data!=null) {Text("‹ Newer")}
                     Text("Page ${cursors.size}")
-                    TextButton({cursors=cursors+page.last().first},enabled=data.orEmpty().size>60) {Text("Older ›")}
+                    if(mode=="List") TextButton({cursors=cursors+page.last().first},enabled=data.orEmpty().size>60) {Text("Older ›")}
                 }
                 when {
                     failed -> TextButton({retry++}) {Text("Could not read history. Retry")}
@@ -124,15 +128,15 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
     }
 }
 
-@Composable private fun Plot(page:Groups,key:String,slots:Int,start:Long,window:Window) {
-    val speed=key.endsWith("Mbps")
+@Composable private fun Plot(page:Groups,key:String,slots:Int,start:Long,window:Window,step:Int) {
+    val speed=key.endsWith("Mbps") || key.endsWith("Ms")
     val tracks=if(speed) listOf(0) else (1..2).filter { slots and it!=0 }
     val rows=page.asReversed()
     val end=start+window.duration
     val series=tracks.associateWith { slot ->
         rows.mapNotNull { (t,items) ->
             val sample=items.find { it.optInt("slot",0)==slot && it.has(key) }
-            sample?.let { t to it.optDouble(key).toFloat() }
+            sample?.let { Triple(t,it.optDouble(key).toFloat(),it.optInt("intervalSeconds",5)) }
         }
     }
     val values=series.values.flatten().map { it.second }
@@ -152,11 +156,11 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
                     val color=if(speed) carbonBlue else ink(slot)
                     var last:Offset?=null
                     var previous=0L
-                    for((t,value) in points) {
+                    for((t,value,interval) in points) {
                         val x=if(end==start) size.width/2 else size.width*(t-start)/(end-start)
                         val pos=Offset(x,size.height*(top-value)/(top-bottom))
-                        if(!speed && window.step==0 && t-previous<9000) last?.let { drawLine(color,it,pos,2.dp.toPx()) }
-                        drawCircle(color,if(speed || window.step>0) 4.dp.toPx() else 2.dp.toPx(),pos)
+                        if(!speed && step==0 && connected(previous,t,interval)) last?.let { drawLine(color,it,pos,2.dp.toPx()) }
+                        drawCircle(color,if(speed || step>0) 4.dp.toPx() else 2.dp.toPx(),pos)
                         last=pos
                         previous=t
                     }
