@@ -12,3 +12,5 @@ Pages uses a synthetic three-phone demo and separate Android and desktop guides.
 Android 1.3 uses carbon blue surfaces. Speed test polls only while resumed. Keep phone numbers out of persistence and exports.
 The app stores optional location inside existing per-SIM JSON. Missing fixes have no location field. Charts and maps select real timestamps per bucket. Map tiles require explicit opt-in.
 Use SignalMonitor-VERSION.apk for public downloads. Keep the package-named APK for 1.5.1 and SignalMonitor.apk for earlier clients.
+
+Android 1.6 records service events without numeric placeholders. Airplane mode, powered-off radios and inactive monitoring leave gaps. Preserve intervalSeconds and breakBefore in the existing JSON. Keep the coverage strip independent of chart grouping. Restore only a previously enabled foreground recorder after package replacement on the same boot. GPS resumes from the visible app.

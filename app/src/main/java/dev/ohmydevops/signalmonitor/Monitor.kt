@@ -18,9 +18,11 @@ fun quality(q:Int?) = when {
 }
 
 data class Reading(val slot:Int, val name:String, val radio:String, val bars:Int?,
-                   val power:Int?, val qualityDb:Int?, val noise:Int?, val rssi:Int?) {
+                   val power:Int?, val qualityDb:Int?, val noise:Int?, val rssi:Int?,
+                   val event:String?=null) {
+    val label get()=event ?: radio
     fun json() = JSONObject().put("slot",slot).put("carrier",name).put("radio",radio)
-        .put("bars",bars).put("rsrpDbm",power).put("rsrqDb",qualityDb)
+        .put("event",event).put("bars",bars).put("rsrpDbm",power).put("rsrqDb",qualityDb)
         .put("snrDb",noise).put("rssiDbm",rssi)
 }
 
@@ -28,43 +30,56 @@ data class Reading(val slot:Int, val name:String, val radio:String, val bars:Int
 fun radios(c:Context):List<Reading> {
     if(c.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE)!=android.content.pm.PackageManager.PERMISSION_GRANTED) throw SecurityException()
     val subs = c.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty()
-    return subs.sortedBy { it.simSlotIndex }.map { s ->
-        val t = c.getSystemService(TelephonyManager::class.java)!!.createForSubscriptionId(s.subscriptionId)
-        val name = when(t.simOperator) {
-            "43211" -> "Hamrah Aval"
-            "43235" -> "Irancell"
-            else -> s.carrierName?.toString().orEmpty().ifBlank { "SIM ${s.simSlotIndex+1}" }
-        }
-        val radio = when(t.dataNetworkType) {
-            13 -> "4G LTE"
-            20 -> "5G NR"
-            15 -> "H+"
-            8,9,10 -> "HSPA"
-            3 -> "3G"
-            1,2,16 -> "2G"
-            else -> "Unknown"
-        }
-        val signal = if(Build.VERSION.SDK_INT >= 28 &&
-            t.serviceState?.state == ServiceState.STATE_IN_SERVICE) t.signalStrength else null
-        var power:Int?=null
-        var q:Int?=null
-        var noise:Int?=null
-        var rssi:Int?=null
-        if(Build.VERSION.SDK_INT >= 29) {
-            val cells = signal?.cellSignalStrengths.orEmpty()
-            if(radio=="4G LTE") cells.filterIsInstance<CellSignalStrengthLte>().singleOrNull()?.let {
-                power=it.rsrp.takeIf { v -> v in -140..-43 }
-                q=it.rsrq.takeIf { v -> v in -34..3 }
-                noise=it.rssnr.takeIf { v -> v in -20..30 }
-                rssi=it.rssi.takeIf { v -> v in -113..-51 }
+    return subs.filter { it.simSlotIndex>=0 }.sortedBy { it.simSlotIndex }.mapNotNull { s ->
+        val slot=s.simSlotIndex+1
+        fun missing(reason:String)=Reading(slot,s.carrierName?.toString().orEmpty().ifBlank { "SIM $slot" },
+            "Unknown",null,null,null,null,null,reason)
+        try {
+            val t = c.getSystemService(TelephonyManager::class.java)!!.createForSubscriptionId(s.subscriptionId)
+            when(t.serviceState?.state) {
+                ServiceState.STATE_POWER_OFF -> return@mapNotNull null
+                ServiceState.STATE_OUT_OF_SERVICE -> return@mapNotNull missing("No service")
+                ServiceState.STATE_EMERGENCY_ONLY -> return@mapNotNull missing("Emergency only")
+                ServiceState.STATE_IN_SERVICE -> Unit
+                else -> return@mapNotNull missing("Reading unavailable")
             }
-            if(radio=="5G NR") cells.filterIsInstance<CellSignalStrengthNr>().singleOrNull()?.let {
-                power=it.ssRsrp.takeIf { v -> v in -156..-31 }
-                q=it.ssRsrq.takeIf { v -> v in -43..20 }
-                noise=it.ssSinr.takeIf { v -> v in -23..40 }
+            val name = when(t.simOperator) {
+                "43211" -> "Hamrah Aval"
+                "43235" -> "Irancell"
+                else -> s.carrierName?.toString().orEmpty().ifBlank { "SIM ${s.simSlotIndex+1}" }
             }
-        }
-        Reading(s.simSlotIndex+1,name,radio,signal?.level,power,q,noise,rssi)
+            val radio = when(t.dataNetworkType) {
+                13 -> "4G LTE"
+                20 -> "5G NR"
+                15 -> "H+"
+                8,9,10 -> "HSPA"
+                3 -> "3G"
+                1,2,16 -> "2G"
+                else -> "Unknown"
+            }
+            val signal = if(Build.VERSION.SDK_INT >= 28) t.signalStrength else null
+            var power:Int?=null
+            var q:Int?=null
+            var noise:Int?=null
+            var rssi:Int?=null
+            if(Build.VERSION.SDK_INT >= 29) {
+                val cells = signal?.cellSignalStrengths.orEmpty()
+                if(radio=="4G LTE") cells.filterIsInstance<CellSignalStrengthLte>().singleOrNull()?.let {
+                    power=it.rsrp.takeIf { v -> v in -140..-43 }
+                    q=it.rsrq.takeIf { v -> v in -34..3 }
+                    noise=it.rssnr.takeIf { v -> v in -20..30 }
+                    rssi=it.rssi.takeIf { v -> v in -113..-51 }
+                }
+                if(radio=="5G NR") cells.filterIsInstance<CellSignalStrengthNr>().singleOrNull()?.let {
+                    power=it.ssRsrp.takeIf { v -> v in -156..-31 }
+                    q=it.ssRsrq.takeIf { v -> v in -43..20 }
+                    noise=it.ssSinr.takeIf { v -> v in -23..40 }
+                }
+            }
+            Reading(slot,name,radio,signal?.level,power,q,noise,rssi,
+                if(signal==null) "Reading unavailable" else null)
+        } catch(e:SecurityException) { throw e }
+        catch(e:RuntimeException) { missing("Reading unavailable") }
     }
 }
 
@@ -76,12 +91,15 @@ class Archive(c:Context):SQLiteOpenHelper(c,"monitor.db",null,1) {
     fun save(time:Long,slot:Int,data:JSONObject) {
         writableDatabase.execSQL("INSERT OR REPLACE INTO history VALUES(?,?,?)",arrayOf<Any>(time,slot,data.toString()))
     }
-    fun saveSignals(time:Long,sims:List<Reading>,fix:JSONObject?,seconds:Int=10) {
+    fun saveSignals(time:Long,sims:List<Reading>,fix:JSONObject?,seconds:Int=10,breakBefore:Boolean=false) {
         if(sims.isEmpty()) return
         val db=writableDatabase
         db.beginTransaction()
         try {
-            for(sim in sims) save(time,sim.slot,sim.json().put("intervalSeconds",seconds).apply { if(fix!=null) put("location",fix) })
+            for(sim in sims) save(time,sim.slot,sim.json().put("intervalSeconds",seconds).apply {
+                if(breakBefore) put("breakBefore",true)
+                if(fix!=null) put("location",fix)
+            })
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }

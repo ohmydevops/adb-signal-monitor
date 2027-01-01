@@ -136,6 +136,7 @@ internal fun connected(a:Long,b:Long,seconds:Int) = b-a in 1..(seconds*1000L+350
             Text(if(!enabled) "Enable Include location in Settings to map new readings."
                 else "Waiting for a signal reading with a fresh GPS fix · ${seconds}s interval.",color=muted)
         }
+        data.isEmpty() && !map -> Text(clock(start)+" – "+clock(end-1)+" · No records in this range.",color=muted)
         data.isEmpty() -> Text(if(map) "No GPS points in this range. Enable Include location in Settings and wait for a GPS fix." else "No readings in this range.",color=muted)
         map -> RouteMap(if(live) data else data.asReversed(),if(live) 0 else step*60000L,live) { time ->
             val bucket=step*60000L

@@ -42,6 +42,7 @@ internal fun clock(t:Long)=DateFormat.getDateTimeInstance(DateFormat.SHORT,DateF
 
 class MainActivity:ComponentActivity() {
     override fun onStart() { super.onStart(); Monitor.update(this,screen=true) }
+    override fun onResume() { super.onResume(); resumeRecording(true) }
     override fun onStop() { Monitor.update(this,screen=false); super.onStop() }
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
@@ -132,7 +133,7 @@ class MainActivity:ComponentActivity() {
                     1 -> {
                         last?.sims?.forEach { s ->
                             Panel("SIM ${s.slot} · ${s.name}") {
-                                Line("Data network",s.radio)
+                                Line("Data network",s.label)
                                 Line("Android level",s.bars?.let { "$it / 4" })
                                 Line("RSRP · dBm",s.power)
                                 Line("RSRQ · dB",s.qualityDb)
@@ -180,7 +181,7 @@ class MainActivity:ComponentActivity() {
             last.sims.forEach { s ->
                 Column(Modifier.weight(1f)) {
                     Text(s.name,color=ink(s.slot),fontWeight=FontWeight.Bold,fontSize=18.sp)
-                    Text("SIM ${s.slot} · ${s.radio}",color=muted,fontSize=13.sp)
+                    Text("SIM ${s.slot} · ${s.label}",color=muted,fontSize=13.sp)
                     s.bars?.let { n ->
                         Canvas(Modifier.padding(vertical=8.dp).size(30.dp,16.dp)) {
                             repeat(4) { i ->
@@ -266,6 +267,7 @@ class MainActivity:ComponentActivity() {
 internal fun summary(j:JSONObject)=if(j.has("network"))
     j.optString("network")+" · "+if(j.has("error")) j.optString("error") else
         "↓ %.2f  ↑ %.2f Mbps".format(j.optDouble("downMbps"),j.optDouble("upMbps"))
+else if(j.has("event")) "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("event")}"
 else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("radio")}   "+(j.opt("rsrpDbm")?.let { "$it dBm" }?:"—")
 
 @Composable internal fun NumberRow(id:Int,reader:(suspend ()->String?)?=null) {
@@ -376,12 +378,12 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text("Record in background",Modifier.weight(1f))
             Switch(recording,{ on ->
-                if(!on) c.stopService(service)
+                if(!on) { c.clearRecording(); c.stopService(service) }
                 else if(Build.VERSION.SDK_INT>=33 && c.checkSelfPermission(POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) notify.launch(POST_NOTIFICATIONS)
                 else start()
             },enabled=ready||recording)
         }
-        Text("Off by default. When on, recording continues after you leave the app. Stop from the notification. Sleep may delay readings. Recording uses battery and storage.",color=muted)
+        Text("Recording can resume after an update. Reopen the app for GPS. Stop from the notification. Sleep may delay readings. Recording uses battery and storage.",color=muted)
         if(!ready) Text("Allow phone access and check your SIM in Overview.",color=carbonBlue)
     }
     var days by rememberSaveable { mutableStateOf(prefs.getInt("days",30).toString()) }

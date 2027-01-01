@@ -6,6 +6,26 @@ import org.json.JSONObject
 import java.io.StringWriter
 
 class ArchiveTest {
+    @Test fun outagesAndUnrecordedDaysStayDistinct() {
+        Archive(InstrumentationRegistry.getInstrumentation().targetContext).use { db ->
+            db.clear()
+            val ok=Reading(1,"Demo","4G LTE",3,-87,null,null,null)
+            val lost=Reading(1,"Demo","Unknown",null,null,null,null,null,"No service")
+            db.saveSignals(1000,listOf(ok),null,5)
+            db.saveSignals(6000,listOf(lost),null,5)
+            db.saveSignals(11000,listOf(lost),null,5)
+            db.saveSignals(16000,emptyList(),null,5)
+            db.saveSignals(172801000,listOf(ok),null,5)
+            db.saveSignals(172806000,listOf(ok),null,5,true)
+            val groups=db.range(0,Window.MINUTE,false)
+            check(groups.size==3)
+            check(groups.take(2).all { !it.second.single().has("bars") && !it.second.single().has("rsrpDbm") })
+            check(db.range(86400000,Window.DAY,false).isEmpty())
+            check(db.coverage(0,Window.WEEK.duration)[1]==listOf(
+                Span(1000,1000,0),Span(6000,11000,1),Span(172801000,172801000,0),Span(172806000,172806000,0)))
+            db.clear()
+        }
+    }
     @Test fun locationAndBuckets() {
         Archive(InstrumentationRegistry.getInstrumentation().targetContext).use { db ->
             db.clear()

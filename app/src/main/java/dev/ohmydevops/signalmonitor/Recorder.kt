@@ -2,6 +2,7 @@ package dev.ohmydevops.signalmonitor
 
 import android.app.*
 import android.content.*
+import android.provider.Settings
 import android.os.Build
 import android.os.SystemClock
 import kotlinx.coroutines.flow.first
@@ -56,8 +57,10 @@ object Monitor {
             return
         }
         if(job?.isActive==true) return
+        samples.value=emptyList()
         job=CoroutineScope(worker).launch {
             var pruneAt=0L
+            var breakBefore=true
             while(isActive) {
                 val start=SystemClock.elapsedRealtime()
                 val period=seconds.value
@@ -68,20 +71,27 @@ object Monitor {
                         db.prune(app.getSharedPreferences("prefs",0).getInt("days",30))
                         pruneAt=start+3600000L
                     }
-                    val sims=radios(app)
+                    fun airplane()=Settings.Global.getInt(app.contentResolver,Settings.Global.AIRPLANE_MODE_ON,0)!=0
+                    val paused=airplane()
+                    val sims=if(paused) emptyList() else radios(app)
                     ensureActive()
-                    if(save) {
-                        val fix=Gps.sample(app,start)
-                        db.saveSignals(now,sims,fix,period)
-                        if(fix!=null && sims.isNotEmpty()) saved.value=now
+                    if(paused || airplane()) Snapshot(now,emptyList(),"Airplane mode · recording paused")
+                    else {
+                        if(save) {
+                            val fix=Gps.sample(app,start)
+                            db.saveSignals(now,sims,fix,period,breakBefore)
+                            breakBefore=sims.isEmpty()
+                            if(fix!=null && sims.isNotEmpty()) saved.value=now
+                        }
+                        Snapshot(now,sims,if(sims.isEmpty()) "No active SIM or radio off" else null)
                     }
-                    Snapshot(now,sims,if(sims.isEmpty()) "No active SIM detected" else null)
                 } catch(e:SecurityException) {
                     Snapshot(now,emptyList(),"Phone permission required")
                 } catch(e:Exception) {
                     ensureActive()
                     Snapshot(now,emptyList(),"Could not read or save signal data")
                 }
+                if(point.sims.isEmpty()) breakBefore=true
                 samples.value=(samples.value.filter { now-it.time in 0..60000 }+point).takeLast(61)
                 // Recalculate immediately when returning from background or switching tabs.
                 while(isActive) {
@@ -94,19 +104,54 @@ object Monitor {
     }
 }
 
+private fun Context.boot()=Settings.Global.getInt(contentResolver,Settings.Global.BOOT_COUNT,-1)
+
+internal fun Context.clearRecording() {
+    getSharedPreferences("prefs",0).edit().remove("recordingBoot").remove("resumeGps").apply()
+}
+
+internal fun Context.resumeRecording(visible:Boolean) {
+    val prefs=getSharedPreferences("prefs",0)
+    val currentBoot=boot()
+    if(currentBoot<0 || prefs.getInt("recordingBoot",-2)!=currentBoot) return
+    if(visible && !Monitor.recording.value && prefs.getInt("recordingVersion",0)==BuildConfig.VERSION_CODE) return
+    if(checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE)!=0 ||
+        !getSystemService(NotificationManager::class.java)!!.areNotificationsEnabled()) return
+    val restoreGps=visible && prefs.getBoolean("resumeGps",false) && Gps.allowed(this)
+    if(Monitor.recording.value && (!restoreGps || Gps.enabled.value)) return
+    val intent=Intent(this,Recorder::class.java).setAction(if(visible) "resume" else "upgrade")
+    runCatching { startForegroundService(intent) }
+}
+
+class UpgradeReceiver:BroadcastReceiver() {
+    override fun onReceive(context:Context,intent:Intent) {
+        if(intent.action==Intent.ACTION_MY_PACKAGE_REPLACED) context.resumeRecording(false)
+    }
+}
+
 class Recorder:Service() {
     override fun onBind(intent:Intent?)=null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
+        val prefs=getSharedPreferences("prefs",0)
         if(intent?.action=="stop") {
+            clearRecording()
             stopSelf()
             return START_NOT_STICKY
         }
+        val restoring=intent?.action=="upgrade" || intent?.action=="resume"
+        if(restoring && prefs.getInt("recordingBoot",-2)!=boot()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        Monitor.seconds.value=prefs.getInt("seconds",10)
+        val wantsGps=if(restoring) prefs.getBoolean("resumeGps",false) else Gps.enabled.value
+        if(intent?.action=="resume" && wantsGps && Gps.allowed(this)) Gps.start(this)
         val nm=getSystemService(NotificationManager::class.java)!!
         nm.createNotificationChannel(NotificationChannel("signal","Signal recording",NotificationManager.IMPORTANCE_LOW))
         val stop=PendingIntent.getService(this,0,Intent(this,Recorder::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
         val gps=Gps.enabled.value && Gps.allowed(this)
         val note=Notification.Builder(this,"signal").setSmallIcon(R.drawable.mark)
-            .setContentTitle("Recording signal every ${Monitor.seconds.value} seconds").setContentText(if(gps) "Signal and GPS · Saved on this phone" else "Saved on this phone")
+            .setContentTitle("Recording signal every ${Monitor.seconds.value} seconds").setContentText(if(gps) "Signal and GPS · Saved on this phone" else if(wantsGps) "Open the app to resume GPS" else "Saved on this phone")
             .setContentIntent(PendingIntent.getActivity(this,1,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true).addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?,"Stop",stop).build()).build()
         val special=if(Build.VERSION.SDK_INT>=34) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
@@ -121,6 +166,7 @@ class Recorder:Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        prefs.edit().putInt("recordingBoot",boot()).putInt("recordingVersion",BuildConfig.VERSION_CODE).putBoolean("resumeGps",wantsGps).apply()
         Monitor.update(this,background=true)
         return START_NOT_STICKY
     }

@@ -89,6 +89,7 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
                     }
                     }) { rows,start,window,step ->
                     Text(clock(start)+" – "+clock(start+window.duration-1),color=muted,fontSize=12.sp)
+                    Coverage(start,start+window.duration,slots)
                     if(enabled==0) Text("Choose a measurement above.",color=muted)
                     metrics.keys.forEachIndexed { i,metric ->
                         if(enabled and (1 shl i)!=0) Plot(rows,metric,slots,start,window,step)
@@ -117,10 +118,18 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
             }
         }
         if(page.isNotEmpty()) {
+            val gaps=data.orEmpty().filter { (_,items) -> items.any { it.has("slot") } }
+                .zipWithNext().mapNotNull { (newer,older) ->
+                    val period=newer.second.first { it.has("slot") }.optInt("intervalSeconds",5)
+                    if(newer.second.any { it.optBoolean("breakBefore") } || !connected(older.first,newer.first,period)) newer.first to older.first else null
+                }.toMap()
             items(page,key={it.first}) { (time,items) ->
                 Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text(clock(time),color=muted,fontSize=12.sp)
                     items.forEach { Text(summary(it),color=if(it.has("slot")) ink(it.optInt("slot")) else carbonBlue) }
+                    gaps[time]?.let { previous ->
+                        Text("Recording gap · ${clock(previous)} – ${clock(time)}",color=muted,fontSize=12.sp)
+                    }
                     HorizontalDivider(color=muted.copy(alpha=.18f))
                 }
             }
@@ -136,7 +145,7 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
     val series=tracks.associateWith { slot ->
         rows.mapNotNull { (t,items) ->
             val sample=items.find { it.optInt("slot",0)==slot && it.has(key) }
-            sample?.let { Triple(t,it.optDouble(key).toFloat(),it.optInt("intervalSeconds",5)) }
+            sample?.let { Triple(t,it.optDouble(key).toFloat(),if(it.optBoolean("breakBefore")) -1 else it.optInt("intervalSeconds",5)) }
         }
     }
     val values=series.values.flatten().map { it.second }
@@ -159,7 +168,7 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
                     for((t,value,interval) in points) {
                         val x=if(end==start) size.width/2 else size.width*(t-start)/(end-start)
                         val pos=Offset(x,size.height*(top-value)/(top-bottom))
-                        if(!speed && step==0 && connected(previous,t,interval)) last?.let { drawLine(color,it,pos,2.dp.toPx()) }
+                        if(!speed && step==0 && interval>0 && connected(previous,t,interval)) last?.let { drawLine(color,it,pos,2.dp.toPx()) }
                         drawCircle(color,if(speed || step>0) 4.dp.toPx() else 2.dp.toPx(),pos)
                         last=pos
                         previous=t
@@ -171,6 +180,64 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
                 for(t in listOf(start,end)) Text(format.format(Date(t)),fontSize=12.sp,color=muted)
             }
             if(speed) Text("All tested networks",color=muted)
+        }
+    }
+}
+
+// Read raw timestamps even when the metric chart is grouped into hours.
+internal data class Span(val from:Long,var until:Long,val state:Int)
+internal fun Archive.coverage(start:Long,end:Long):Map<Int,List<Span>> {
+    val result=mutableMapOf<Int,MutableList<Span>>()
+    readableDatabase.rawQuery("""SELECT time,slot,
+        CASE WHEN instr(data,'"event":"No service"')>0 THEN 1
+             WHEN instr(data,'"event":"Emergency only"')>0 THEN 2
+             WHEN instr(data,'"event":')>0 THEN 3 ELSE 0 END,
+        CASE WHEN instr(data,'"breakBefore":true')>0 THEN -1
+             WHEN instr(data,'"intervalSeconds":')>0 THEN
+          CAST(substr(data,instr(data,'"intervalSeconds":')+18,2) AS INTEGER) ELSE 5 END
+        FROM history WHERE time>=? AND time<? AND slot>0 ORDER BY time""",
+        arrayOf(start.toString(),end.toString())).use { cursor ->
+        while(cursor.moveToNext()) {
+            val t=cursor.getLong(0)
+            val spans=result.getOrPut(cursor.getInt(1)){mutableListOf()}
+            val state=cursor.getInt(2)
+            val previous=spans.lastOrNull()
+            if(previous!=null && previous.state==state && cursor.getInt(3)>0 && connected(previous.until,t,cursor.getInt(3)))
+                previous.until=t
+            else spans.add(Span(t,t,state))
+        }
+    }
+    return result
+}
+
+@Composable private fun Coverage(start:Long,end:Long,slots:Int) {
+    val spans by produceState<Map<Int,List<Span>>?>(null,start,end) {
+        value=null
+        value=withContext(Dispatchers.IO) {
+            try { Monitor.db.coverage(start,end) } catch(e:android.database.SQLException) { null }
+        }
+    }
+    val data=spans ?: return
+    val colors=listOf(carbonBlue,Color(0xffff847b),Color(0xffffce70),Color(0xffc5a3ff))
+    val labels=listOf("Recorded","No service","Emergency only","Unavailable")
+    val selected=data.filterKeys { it in 1..2 && slots and it!=0 }
+    if(selected.isEmpty()) return
+    Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
+        for((slot,runs) in selected.toSortedMap()) {
+            val events=runs.filter { it.state!=0 }
+            Text("SIM $slot",fontSize=12.sp,color=muted)
+            Canvas(Modifier.fillMaxWidth().height(9.dp).background(MaterialTheme.colorScheme.surface)) {
+                fun x(t:Long)=size.width*(t-start)/(end-start)
+                for(run in runs) drawRect(colors[run.state],Offset(x(run.from),0f),
+                    androidx.compose.ui.geometry.Size(maxOf(1f,x(run.until)-x(run.from)),size.height))
+                for(run in events) drawRect(colors[run.state],Offset(x(run.from),0f),
+                    androidx.compose.ui.geometry.Size(maxOf(2f,x(run.until)-x(run.from)),size.height))
+            }
+        }
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            for(i in labels.indices) if(selected.values.any { runs -> runs.any { it.state==i } })
+                Text("● "+labels[i],color=colors[i],fontSize=12.sp)
+            Text("Blank = no record",color=muted,fontSize=12.sp)
         }
     }
 }

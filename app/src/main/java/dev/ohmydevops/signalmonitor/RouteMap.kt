@@ -145,7 +145,7 @@ private fun Tile.bitmap(dir:File):ImageBitmap {
                 }
                 fun at(i:Int)=Offset(positions[i].x*size.width,positions[i].y*size.height)
                 for(i in points.indices) {
-                    if(i>0 && bucket==0L && connected(rows[i-1].first,rows[i].first,rows[i].second.first().optInt("intervalSeconds",5)))
+                    if(i>0 && bucket==0L && !rows[i].second.any { it.optBoolean("breakBefore") } && connected(rows[i-1].first,rows[i].first,rows[i].second.first().optInt("intervalSeconds",5)))
                         drawLine(Color(0xff4381d7),at(i-1),at(i),2.dp.toPx())
                     drawCircle(Color(0xff173558),5.dp.toPx(),at(i))
                     drawCircle(carbonBlue,3.dp.toPx(),at(i))

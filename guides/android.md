@@ -23,3 +23,9 @@ Use **Filters** to override Auto with a custom interval. All samples are availab
 **Speed history** lists successful and failed tests with the tested route, available measurements and error details. It uses the same retention and JSON export as other readings. The current route can differ from earlier results.
 
 **Settings → Updates** checks GitHub Releases for a newer APK. Daily checks while the app is open are optional and off by default. Installation stays manual.
+
+### Interruptions and updates
+
+History shows a separate strip for each SIM, even when charts group readings. Red marks no service, amber marks emergency calls only and purple marks unavailable readings. The list shows each recorded event. These events have no signal value. Blank spans mean there are no records for that time. Airplane mode and powered-off radios skip signal and location samples. A gap alone cannot tell you why recording stopped.
+
+Starting with 1.6, an active background recorder can resume after an in-place update on the same boot. Keep notifications and phone access enabled. Open the app to resume GPS or retry if Android blocked the restart. If upgrading from an earlier release, turn recording back on once. Stopping the recorder cancels automatic recovery.
