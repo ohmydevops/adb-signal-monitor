@@ -24,7 +24,7 @@ For an existing product, record what should stay unchanged for people still runn
 - The Node tests cover project naming and APK permission review on Windows, macOS and Linux. This upstream template also smoke-tests project generation.
 - JUnit tests cover business rules and storage failures with a fake repository. Keep coverage for first launch, failed reads, recovery and failed writes as you replace the sample.
 - An API 35 emulator runs Compose tests for the guide, settings restoration, localized digits and actions at 320, 610 and 900 dp with 1.5× text. [StateRestorationTester and DeviceConfigurationOverride](https://developer.android.com/develop/ui/compose/testing/common-patterns) exercise specific UI states. Test actual process death, resizing and device behavior separately.
-- Review the four English and Persian light and dark captures in `build/screens` or the `device-tests` artifact. They are visual evidence. CI does not compare pixels against approved images.
+- Check English layouts on small and large emulator screens with synthetic data.
 
 When replacing the sample, replace its assertions and keep a regression test for each failure you fix. Use [Android's testing strategy](https://developer.android.com/training/testing/fundamentals/strategies) to decide which cases need a device.
 

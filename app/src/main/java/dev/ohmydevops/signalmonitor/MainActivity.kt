@@ -1,0 +1,296 @@
+package dev.ohmydevops.signalmonitor
+
+import android.Manifest.permission.*
+import android.app.*
+import android.content.*
+import android.net.ConnectivityManager
+import android.os.*
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.*
+import androidx.activity.result.contract.ActivityResultContracts.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import kotlinx.coroutines.*
+import org.json.JSONObject
+import java.text.DateFormat
+
+private val mint=Color(0xff69e2d0)
+private val muted=Color(0xffafc0d4)
+private val panel=Color(0xff101926)
+private fun ink(slot:Int)=if(slot==1) Color(0xffffcc42) else Color(0xff42d9da)
+private fun clock(t:Long)=DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.MEDIUM).format(java.util.Date(t))
+
+class MainActivity:ComponentActivity() {
+    override fun onStart() { super.onStart(); Monitor.update(this,screen=true) }
+    override fun onStop() { Monitor.update(this,screen=false); super.onStop() }
+    override fun onCreate(state:Bundle?) {
+        super.onCreate(state)
+        setContent {
+            MaterialTheme(colorScheme=darkColorScheme(primary=mint,background=Color(0xff090e16),surface=panel)) {
+                Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) { Dashboard() }
+            }
+        }
+    }
+}
+
+@Composable private fun Panel(title:String,body:@Composable ColumnScope.()->Unit) {
+    Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(18.dp)).padding(16.dp),
+        verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text(title,fontWeight=FontWeight.Bold,fontSize=17.sp)
+        body()
+    }
+}
+
+@Composable private fun Line(label:String,value:Any?) {
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+        Text(label,Modifier.weight(1f),color=muted)
+        Text(value?.toString()?:"—")
+    }
+}
+
+@Composable private fun Dashboard() {
+    val c=LocalContext.current
+    val points by Monitor.samples.collectAsState()
+    val recording by Monitor.recording.collectAsState()
+    val last=points.lastOrNull()
+    val tabs=listOf("Overview","Details","History","Speed test","Settings","Learn")
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val permission=rememberLauncherForActivityResult(RequestPermission()) {}
+    Column(Modifier.safeDrawingPadding().padding(horizontal=16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical=18.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text("Signal Monitor",Modifier.weight(1f),fontSize=22.sp,fontWeight=FontWeight.Bold)
+            Text(when { last==null -> "Loading"; last.error!=null -> "No data"; recording -> "● Recording"; else -> "● Live" },color=mint)
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            tabs.forEachIndexed { i,t ->
+                TextButton(onClick={tab=i}) { Text(t,color=if(tab==i) mint else muted) }
+            }
+        }
+        key(tab) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical=12.dp),
+                verticalArrangement=Arrangement.spacedBy(14.dp)) {
+                if(tab<2 && last?.error!=null) Panel(last.error) {
+                    if(c.checkSelfPermission(READ_PHONE_STATE)!=0) {
+                        Text("Allow Phone access to read the carrier and signal for each SIM. You can also enable it in Android app settings.",color=muted)
+                        Button({permission.launch(READ_PHONE_STATE)}) { Text("Allow phone access") }
+                    } else Text("Check your SIM and mobile service. Retrying automatically.",color=muted)
+                }
+                when(tab) {
+                    0 -> {
+                        if(last==null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else if(last.sims.isNotEmpty()) Overview(points)
+                        Device(last?.time)
+                    }
+                    1 -> {
+                        last?.sims?.forEach { s ->
+                            Panel("SIM ${s.slot} · ${s.name}") {
+                                Line("Data network",s.radio)
+                                Line("Android level",s.bars?.let { "$it / 4" })
+                                Line("RSRP · dBm",s.power)
+                                Line("RSRQ · dB",s.qualityDb)
+                                Line("LTE RSSNR / NR SINR · dB",s.noise)
+                                Line("LTE RSSI · dBm",s.rssi)
+                            }
+                        }
+                        Text("A dash means Android did not report a usable value. Other available networks cannot be confirmed.",color=muted)
+                    }
+                    2 -> History()
+                    3 -> Speed()
+                    4 -> Options(recording,last?.sims?.isNotEmpty()==true)
+                    else -> Panel("How mobile data works") {
+                        Text("Phone   ⇄   Cell tower   ⇄   Carrier   ⇄   Internet",color=mint)
+                        Text("Your phone shares radio time with nearby users. The tower forwards traffic to the carrier. A busy tower can slow down a strong signal.")
+                        Text("4G uses LTE. 5G uses NR and can work alongside LTE. H+ is a faster form of 3G. Android may report LTE when 5G is also in use.")
+                        Text("RSRP measures signal power. −80 dBm is stronger than −110 dBm. RSSI includes noise and nearby transmissions.")
+                        Text("RSRQ estimates quality. Here −10 dB or higher is good, below −15 is poor. These are rough guides. Higher signal-to-noise ratios are better.")
+                        Text("Mbps measures transfer speed. VPNs, congestion and the test server affect the result.")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun Overview(points:List<Snapshot>) {
+    val last=points.last()
+    Panel("Signal strength  ·  RSRP") {
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            last.sims.forEach { s ->
+                Column(Modifier.weight(1f)) {
+                    Text(s.name,color=ink(s.slot),fontWeight=FontWeight.Bold,fontSize=18.sp)
+                    Text("SIM ${s.slot} · ${s.radio}",color=muted,fontSize=13.sp)
+                    s.bars?.let { n ->
+                        Canvas(Modifier.padding(vertical=8.dp).size(30.dp,16.dp)) {
+                            repeat(4) { i ->
+                                val x=(i+.5f)*size.width/4
+                                drawLine(ink(s.slot).copy(alpha=if(i<n) 1f else .2f),Offset(x,size.height),
+                                    Offset(x,size.height*(3-i)/4),4.dp.toPx())
+                            }
+                        }
+                    }
+                    Text(s.power?.toString()?:"—",fontSize=38.sp,fontWeight=FontWeight.Bold)
+                    Text("dBm · "+quality(s.qualityDb),color=muted)
+                }
+            }
+        }
+        val values=points.flatMap { it.sims }.mapNotNull { it.power }
+        val floor=(values.minOrNull()?:-100)-5
+        val ceil=(values.maxOrNull()?:-75)+5
+        if(values.isNotEmpty()) {
+            Text("$ceil dBm",color=muted,fontSize=12.sp)
+            Canvas(Modifier.fillMaxWidth().height(130.dp)) {
+                repeat(5) { val y=size.height*it/4; drawLine(muted.copy(alpha=.16f),Offset(0f,y),Offset(size.width,y)) }
+                last.sims.forEach { s ->
+                    var prev:Offset?=null
+                    var time=0L
+                    for(p in points) {
+                        val v=p.sims.find { it.slot==s.slot && it.name==s.name && it.radio==s.radio }?.power
+                        if(v==null) { prev=null; continue }
+                        val xy=Offset(size.width*(1-(last.time-p.time)/60000f),size.height*(ceil-v)/(ceil-floor))
+                        if(p.time-time<9000) prev?.let { drawLine(ink(s.slot),it,xy,2.dp.toPx()) }
+                        drawCircle(ink(s.slot),if(p==last) 4.dp.toPx() else 2.dp.toPx(),xy)
+                        prev=xy
+                        time=p.time
+                    }
+                }
+            }
+            Line("$floor dBm","Last 60 seconds")
+        } else Text("Waiting for LTE or NR readings",color=muted)
+        Text("Updated "+clock(last.time),color=muted,fontSize=12.sp)
+    }
+}
+
+@Composable private fun Device(t:Long?) {
+    val c=LocalContext.current
+    val battery=remember(t) { c.registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }
+    val ram=ActivityManager.MemoryInfo().also { c.getSystemService(ActivityManager::class.java)?.getMemoryInfo(it) }
+    val disk=StatFs(c.filesDir.path)
+    Panel(Build.MODEL) {
+        Line("Battery",battery?.let { b ->
+            val scale=b.getIntExtra("scale",0)
+            val level=b.getIntExtra("level",-1)
+            if(scale>0 && level in 0..scale) "${100*level/scale}%" else null
+        })
+        Line("Battery temperature",battery?.takeIf { it.hasExtra("temperature") }?.let { "${it.getIntExtra("temperature",0)/10f} °C" })
+        Line("Available RAM","%.1f GiB".format(ram.availMem/1073741824.0))
+        Line("Free storage","%.1f GiB".format(disk.availableBytes/1073741824.0))
+        Line("Internet route",route(c,c.getSystemService(ConnectivityManager::class.java)?.activeNetwork))
+    }
+}
+
+private fun summary(j:JSONObject)=if(j.has("network"))
+    "%s  ·  ↓ %.2f  ↑ %.2f Mbps".format(j.getString("network"),j.getDouble("downMbps"),j.getDouble("upMbps"))
+else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("radio")}   "+(j.opt("rsrpDbm")?.let { "$it dBm" }?:"—")
+
+@Composable private fun History() {
+    var before by rememberSaveable { mutableLongStateOf(Long.MAX_VALUE) }
+    var rows by remember { mutableStateOf<List<Pair<Long,JSONObject>>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(before) {
+        rows=runCatching { withContext(Dispatchers.IO) { Monitor.db.recent(before) } }.getOrElse { failed=true; emptyList() }
+    }
+    Panel("Local history") {
+        if(rows==null) LinearProgressIndicator()
+        if(rows?.isEmpty()==true) Text(if(failed) "Cannot read history" else "No records here")
+        if(before!=Long.MAX_VALUE) TextButton({before=Long.MAX_VALUE}) { Text("Latest") }
+        rows?.groupBy { it.first }?.forEach { (time,items) ->
+            Text(clock(time),color=muted,fontSize=12.sp)
+            items.forEach { Text(summary(it.second),color=ink(it.second.optInt("slot"))) }
+        }
+        if(rows?.size==100) Button({before=rows!!.last().first+1}) { Text("Older readings") }
+    }
+}
+
+@Composable private fun Speed() {
+    val c=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var status by rememberSaveable { mutableStateOf("") }
+    Panel("Internet speed") {
+        Text("Tests the current Android network with Cloudflare. Uses about 5 MB. To change SIM, select it in Android settings and turn off Wi-Fi.",color=muted)
+        Line("Current route",route(c,c.getSystemService(ConnectivityManager::class.java)?.activeNetwork))
+        Button({
+            busy=true
+            status="Testing…"
+            scope.launch {
+                status=runCatching { withContext(Dispatchers.IO) {
+                    val result=speed(c)
+                    Monitor.db.save(System.currentTimeMillis(),0,result)
+                    summary(result)
+                } }.getOrDefault("Test or save failed. Check your connection and retry.")
+                busy=false
+            }
+        },enabled=!busy) { Text("Run speed test") }
+        if(busy) LinearProgressIndicator()
+        Text(status)
+    }
+}
+
+@Composable private fun Options(recording:Boolean,ready:Boolean) {
+    val c=LocalContext.current
+    val prefs=c.getSharedPreferences("prefs",0)
+    val scope=rememberCoroutineScope()
+    val service=Intent(c,Recorder::class.java)
+    var message by remember { mutableStateOf("") }
+    fun start() {
+        runCatching { c.startForegroundService(service) }.onFailure { message="Unable to start recording" }
+    }
+    val notify=rememberLauncherForActivityResult(RequestPermission()) { if(it) start() else message="Enable notifications to use the Stop action." }
+    Panel("Background recording") {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text("Record every 5 seconds",Modifier.weight(1f))
+            Switch(recording,{ on ->
+                if(!on) c.stopService(service)
+                else if(Build.VERSION.SDK_INT>=33 && c.checkSelfPermission(POST_NOTIFICATIONS)!=0) notify.launch(POST_NOTIFICATIONS)
+                else start()
+            },enabled=ready||recording)
+        }
+        Text("Off by default. When on, recording continues after you leave the app. Stop from the notification. Sleep may delay readings. Recording uses battery and storage.",color=muted)
+        if(!ready) Text("Allow phone access and check your SIM in Overview.",color=mint)
+    }
+    var days by rememberSaveable { mutableStateOf(prefs.getInt("days",30).toString()) }
+    var clear by remember { mutableStateOf(false) }
+    var size by remember { mutableStateOf("…") }
+    fun refresh() {
+        size="%.2f MiB".format(c.getDatabasePath("monitor.db").length()/1048576.0)
+    }
+    LaunchedEffect(Unit) { refresh() }
+    fun runTask(action:()->Unit) {
+        message="Working…"
+        scope.launch {
+            message=runCatching { withContext(Dispatchers.IO) { action() }; "Done" }.getOrDefault("Operation failed")
+            refresh()
+        }
+    }
+    val export=rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
+        if(uri!=null) runTask {
+            requireNotNull(c.contentResolver.openOutputStream(uri)).bufferedWriter().use { Monitor.db.export(it) }
+        }
+    }
+    Panel("Local storage") {
+        Line("Database",size)
+        OutlinedTextField(days,{days=it},label={Text("Keep history for 1–365 days")},singleLine=true)
+        Text("Saving deletes older records. Exports include timestamps, carriers and readings.",color=muted)
+        Button({
+            val n=days.toInt()
+            runTask { prefs.edit().putInt("days",n).apply(); Monitor.db.prune(n) }
+        },enabled=(days.toIntOrNull()?:0) in 1..365) { Text("Save retention") }
+        OutlinedButton({export.launch("signal-history.json")}) { Text("Export JSON") }
+        TextButton({clear=true}) { Text("Clear history",color=Color(0xffff9999)) }
+    }
+    Text(message,color=mint)
+    if(clear) AlertDialog(onDismissRequest={clear=false},title={Text("Delete all readings and tests?")},
+        text={Text("This cannot be undone. New readings will continue.")},
+        confirmButton={TextButton({clear=false; runTask { Monitor.db.clear(); Monitor.samples.value=emptyList() }}) {Text("Delete")}},
+        dismissButton={TextButton({clear=false}) {Text("Cancel")}})
+}

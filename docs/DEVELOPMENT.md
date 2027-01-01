@@ -1,19 +1,15 @@
-# Start a project
+# Android development
 
-Use JDK 21, Node 22+, Git and the Android SDK with platform 37.1, build tools 36.0.0 and platform tools. Set JAVA_HOME and ANDROID_HOME in your shell.
-
-Choose **Use this template** or use an authenticated GitHub CLI. Substitute your own project name, app ID and localized labels.
+Use JDK 21, Node 22+, Android SDK 37.0 and build tools 36.0.0. Set JAVA_HOME and ANDROID_HOME. Run from the repository root.
 
 ```sh
-gh repo create my-app --template ohmydevops/android-agent-starter --private --clone
-cd my-app
-node tools/init.mjs io.example.notes "Notes" "Notes"
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
-On Windows use PowerShell and `./gradlew.bat`. On Linux and macOS use `./gradlew`. Run init once on a clean copy. Inspect the diff, update PROJECT.md and replace the example. Find app-debug.apk in app/build/outputs/apk/debug.
+On Windows use gradlew.bat. The debug APK is in app/build/outputs/apk/debug. See [Android guide](../guides/android.md).
 
 ## Optional GitHub CLI
+
 
 Git handles local work. [GitHub CLI](https://cli.github.com/) also lets a coding agent create a repository from this template, open pull requests and follow CI runs from your terminal. Check `gh --version` before installing.
 

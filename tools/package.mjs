@@ -24,7 +24,7 @@ const out=resolve('dist',version)
 mkdirSync(out,{recursive:true})
 const name=id+'-'+version
 const files=[]
-for(const [file,suffix] of [[apk,'.apk'],[bundle,'.aab'],['release/notes.fa.md','-fa.md'],['release/notes.en.md','-en.md']]){
+for(const [file,suffix] of [[apk,'.apk'],[bundle,'.aab'],['release/notes.en.md','-en.md']]){
   const dest=join(out,name+suffix)
   if (suffix === '.aab') {
     // Normalize manifest order for streaming JAR readers, then verify both views.

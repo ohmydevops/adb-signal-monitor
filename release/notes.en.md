@@ -1,3 +1,1 @@
-- Count and undo with on-device persistence.
-- Switch between light, dark and system themes.
-- Replay the introduction from Settings in English or Persian.
+Standalone Android signal monitoring with local history and on-demand speed tests.

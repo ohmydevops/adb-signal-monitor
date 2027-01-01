@@ -17,9 +17,3 @@ if (process.argv.includes('--test')) {
   console.log(result)
   if (!/^OK \([1-9]\d* tests?\)/m.test(result)) throw Error('Instrumentation did not pass')
 }
-mkdirSync('build/screens',{recursive:true})
-for (const name of ['en-light','en-dark','fa-light','fa-dark']) {
-  const image = execFileSync(adb,['-s',serial,'exec-out','run-as',id+'.debug','cat','cache/'+name+'.png'],{maxBuffer:12*1024*1024})
-  if (image.subarray(1,4).toString() !== 'PNG') throw Error('Missing capture: '+name)
-  writeFileSync('build/screens/'+name+'.png',image)
-}

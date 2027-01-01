@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "AndroidStarter"
+rootProject.name = "signalmonitor"
 include(":app")

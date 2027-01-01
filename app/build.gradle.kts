@@ -5,15 +5,15 @@ plugins {
 
 val releaseStore = providers.environmentVariable("ANDROID_KEYSTORE").orNull
 android {
-    namespace = "dev.starter.app"
-    compileSdk { version = release(37) { minorApiLevel = 1 } }
+    namespace = "dev.ohmydevops.signalmonitor"
+    compileSdk = 37
 
     defaultConfig {
-        applicationId = "dev.starter.app"
+        applicationId = "dev.ohmydevops.signalmonitor"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
