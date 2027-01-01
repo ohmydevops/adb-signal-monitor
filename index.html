@@ -21,14 +21,14 @@ td,th{padding:11px 10px;border-bottom:1px solid #283549}th{color:#96abc4}
 @media(max-width:850px){main{grid-template-columns:1fr;gap:20px}.grid{grid-template-columns:repeat(2,1fr)}.panel{padding:15px}}
 </style>
 <nav aria-label="Monitor">
-<a href="#cards">Overview</a><a href="#details">Details</a><a href="#history">History</a><a href="#speed">Speed test</a><a href="#settings">Settings</a><a href="#connect">Connect</a></nav>
-<main><article id=overview>
+<a href="#cards">Overview</a><a href="#details">Details</a><a href="#history">History</a><a href="#speed">Speed test</a><a href="#settings">Settings</a><a href="#connect">Connect</a><a href="#learn">Learn</a></nav>
+<main aria-busy=true><article id=overview>
 <div class="row heading"><h3>Signal strength</h3><small>LTE · RSRP</small></div>
 <div id=cards></div>
 <canvas id=trend aria-label="Live LTE signal strength in dBm for both SIMs"></canvas>
 <div class="row bottom"><small id=stamp></small><a href="#history">View history →</a></div>
 </article><aside><div class=phone><div class="phone-status"><span id=bars></span><span id=bat></span></div><div class=clock id=clock></div><span id=model>Android</span><span id=screen></span><div class=glass id=info></div></div></aside></main>
-<article class=panel id=details><h3>Radio details</h3><table id=radios><thead><tr><th>Measurement</th><th id=carrier0 style="color:#ffcc42"></th><th id=carrier1 style="color:#42d9da"></th></tr></thead><tbody id=radioData></tbody></table><p>Unknown means unverified. A 5G indication from the serving LTE cell does not guarantee access. Higher RSRP, RSRQ and RSSNR are better. A dash means the phone did not report a value.</p>
+<article class=panel id=details><h3>Radio details</h3><table id=radios aria-busy=true><thead><tr><th>Measurement</th><th id=carrier0 style="color:#ffcc42"></th><th id=carrier1 style="color:#42d9da"></th></tr></thead><tbody id=radioData></tbody></table><p>Unknown means unverified. A 5G indication from the serving LTE cell does not guarantee access. Higher RSRP, RSRQ and RSSNR are better. A dash means the phone did not report a value.</p>
 <details><summary>How quality is rated</summary><p>Overview uses LTE RSRQ as a guide. Good is −10 dB or higher, fair is −15 to below −10, and poor is below −15. These labels do not predict internet speed.</p></details></article>
 <style>
 canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Arial,sans-serif}#status,.clock,#stamp{font-variant-numeric:tabular-nums}header{flex-direction:row-reverse}h2{font-size:21px}.flash{animation:beat .65s ease-out}@keyframes beat{from{box-shadow:0 0 0 1px #66ebbc,0 0 18px #66ebbc55}to{box-shadow:0 0 0 8px transparent}}.glass{margin-top:89px}article{padding:18px 22px}
@@ -42,7 +42,7 @@ canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Aria
 <select id=band aria-label="Band"><option value="">All bands</option></select>
 <select id=mode aria-label="Aggregation"><option value="avg">Average</option><option value="min">Minimum</option><option value="max">Maximum</option></select>
 <button id=csv>Export CSV</button></div>
-<canvas id=hist></canvas><small id=tip>Move across the chart to inspect readings</small>
+<canvas id=hist aria-busy=true></canvas><small id=tip>Move across the chart to inspect readings</small>
 <div id=summary></div><details><summary>Measurement table</summary><div class=scroll><table><thead><tr><th>Local time</th><th>SIM · Carrier</th><th>Radio</th><th>Band</th><th>Channel</th><th>Service</th><th>Samples</th><th>Min</th><th>Mean</th><th>Max</th></tr></thead><tbody id=records></tbody></table></div>
 <small>Latest 100 matching rows · CSV includes the full filtered range. Blank readings are unavailable.</small></details>
 </article>
@@ -52,12 +52,12 @@ canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Aria
 <label for=route>Test connection</label>
 <div class=controls><select id=route><option value="-2">Phone default</option><option value="-1">Wi-Fi only</option><option value="0">SIM 1</option><option value="1">SIM 2</option></select><button id=run class=primary disabled>Start test</button></div>
 <p id=routeHint></p>
-<div id=reading hidden></div><p id=result role=status></p>
+<div id=speedLoad hidden aria-label="Testing connection"><span></span><span></span><span></span></div><div id=reading hidden></div><p id=result role=status></p>
 <details><summary>How the test works</summary><p>Cloudflare receives a 4 MB download request and a 1 MB upload from the phone. Speeds include connection overhead. HTTPS time measures the first request, including setup. It is not a ping. Short tests may vary.</p></details>
 <details><summary>Previous results</summary><div class=scroll><table><thead><tr><th>Time</th><th>Route</th><th>Down Mbps</th><th>Up Mbps</th><th>HTTPS ms</th></tr></thead><tbody id=tests></tbody></table></div></details></article>
 <article class=panel id=settings>
 <div class=row><h3>History &amp; storage</h3><small id=current></small></div>
-<div class=usage><div>Browser archive<strong id=browserSize>—</strong></div><div>Local buffer<strong id=localSize>—</strong></div><div>History<strong id=minutes>—</strong></div></div>
+<div class=usage aria-busy=true><div>Browser archive<strong id=browserSize>—</strong></div><div>Local buffer<strong id=localSize>—</strong></div><div>History<strong id=minutes>—</strong></div></div>
 <div class="row manage"><label for=keep>Keep history for</label><div class=controls><select id=keep><option value=7>7 days</option><option value=30>30 days (default)</option><option value=90>90 days</option><option value=365>365 days</option><option value="">Custom</option></select>
 <label id=custom hidden><input id=days aria-label="Custom days" type=number min=1 max=365 required value=30> days</label>
 <button id=save class=primary disabled>Save</button></div>
@@ -80,6 +80,87 @@ canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Aria
 .usage{display:flex;gap:15px;flex-wrap:wrap;background:#0b131f;padding:16px;border-radius:12px;margin-top:18px}
 .usage div{flex:auto;font-size:12px;color:#aebed0}.usage strong{color:#eef6ff;font:600 17px system-ui}
 </style>
+<article class=panel id=learn hidden>
+<small class=eyebrow>FIELD GUIDE &nbsp; / &nbsp; MOBILE DATA</small>
+<h2>How does a page reach your phone?</h2>
+<p>Follow a request over 4G LTE. Choose a stop to see what happens there.</p>
+<div class=journey>
+<svg viewBox="0 0 800 178" role="img" aria-label="Your phone communicates by radio with a cell site. The site connects to the operator’s core and onward to an internet server.">
+<defs>
+<linearGradient id=sky x2="0" y2="1"><stop stop-color="#12233a"/><stop offset="1" stop-color="#102d39"/></linearGradient>
+<linearGradient id=phoneGlass x2=".8" y2="1"><stop stop-color="#63e4cf"/><stop offset="1" stop-color="#21517b"/></linearGradient>
+<pattern id=windows width="14" height="16" patternUnits="userSpaceOnUse"><rect width="5" height="7" fill="#6b9daf" opacity=".23"/></pattern>
+</defs>
+<rect width="800" height="178" fill="url(#sky)"/>
+<circle cx="400" cy="150" r="94" fill="#286378" opacity=".17"/>
+<path fill="#0d1b30" d="M0 122h42v-19h37v37h58v-43h34v21h22V87h36v47h125v-17h39v-19h39v26h32v15h148V94h42v31h95v-18h51v71H0Z"/>
+<path fill="url(#windows)" d="M138 98h33v69h-33zM193 88h36v79h-36zM392 99h39v68h-39zM612 94h42v73h-42z"/>
+<g stroke="#61ddce" stroke-width="2.6" fill="none" stroke-linecap="round">
+<path d="M132 72L298 44V153H500V80H665" opacity=".23"/>
+<path class=packets d="M132 72L298 44V153H500V80H665" stroke-dasharray="6 58"/>
+<path d="M132 82L308 54V163H510V90H665" opacity=".18"/>
+<path class="packets back" d="M132 82L308 54V163H510V90H665" stroke="#ffc34d" stroke-dasharray="6 58"/>
+</g>
+<g stroke="#dbeafa" stroke-width="3" fill="#0a1322">
+<rect x="69" y="30" width="62" height="116" rx="11"/>
+<rect x="75" y="36" width="50" height="104" rx="7" fill="url(#phoneGlass)" stroke="none"/>
+<path d="M89 91h22m-22 9h13m-13-18h22M92 133h16" stroke-linecap="round"/>
+<circle cx="100" cy="42" r="2" stroke="none"/>
+<path d="M275 145l23-92 23 92m-42-18 32-22-20-19 12-14m14 55-32-22 20-19-12-14M267 146h63" fill="none"/>
+<circle cx="298" cy="44" r="7" fill="#5bedd1"/>
+<path stroke="#68e6d1" d="M282 28q-16 16 0 32m32-32q16 16 0 32m-42-42q-26 26 0 52m52-52q26 26 0 52" fill="none"/>
+<rect x="461" y="45" width="78" height="82" rx="14" fill="#193b50"/>
+<path d="M477 86h46m-12-11 12 11-12 11m-22-22-12 11 12 11" fill="none" stroke="#74ead8"/>
+<g fill="#253953"><rect x="664" y="38" width="74" height="27" rx="6"/><rect x="664" y="70" width="74" height="27" rx="6"/><rect x="664" y="102" width="74" height="27" rx="6"/></g>
+<path d="M678 52h20m-20 32h20m-20 32h20"/>
+<path stroke="#ffd068" stroke-width="6" stroke-linecap="round" d="M723 52h1m-1 32h1m-1 32h1"/>
+</g></svg>
+<div id=stops><button aria-pressed=true>Phone</button><button>Cell site</button><button>Operator</button><button>Server</button></div>
+<p id=stage aria-live=polite></p>
+</div>
+<h3>Why full bars can still feel slow</h3>
+<p>Bars show radio reception. Interference, a busy cell, a VPN or a slow server can all delay your download.</p>
+<div class=example><div class=row><label for=exampleQ>Try a different signal quality</label><small>Example only</small></div>
+<div class=demoScale><b id=exampleValue></b><span id=exampleGrade></span></div>
+<input id=exampleQ type=range min=-20 max=-3 value=-13 step=1 aria-label="Example LTE RSRQ in dB">
+<div class=row><small>−20 · Poor</small><small>−15 · Fair</small><small>−10 · Good</small><small>−3</small></div>
+<p id=exampleText></p></div>
+<h3>Read your dashboard</h3>
+<p>Use these LTE ranges as a guide. Higher RSRP, RSRQ and RSSNR are generally better. RSSI can also rise with interference.</p>
+<div id=terms></div>
+<p class=refs>Further reading · <a href="https://developer.android.com/reference/android/telephony/CellSignalStrengthLte">Android LTE measurements</a> · <a href="https://wiki.teltonika-networks.com/view/Mobile_Signal_Strength_Recommendations">Signal quality guide</a></p>
+</article>
+<style>
+#learn{max-width:900px;margin:auto}
+#learn h2{color:#f4f8ff;font-size:clamp(23px,3vw,32px);line-height:1.2;margin-top:10px}
+#learn h3{margin:30px 0 8px}
+#learn p{margin:8px 0 18px;line-height:1.65;color:#bdcce0}
+.eyebrow{color:#76e6d1;letter-spacing:1.5px;font-size:11px}
+.journey,.example{background:#0c1523;border:1px solid #2b3d54;border-radius:16px;overflow:hidden}
+.journey svg{height:auto;margin:0}
+.packets{animation:flow 2.6s linear infinite}.packets.back{animation-direction:reverse}
+@keyframes flow{to{stroke-dashoffset:-128}}
+#stops{display:grid;grid-template-columns:repeat(4,1fr)}
+#stops button{background:none;color:#bacbe3;border:0;border-radius:0;border-bottom:2px solid #24364b;font-size:14px;padding:13px 0}
+#stops [aria-pressed=true]{color:#75ead0;background:#133338;border-color:#75ead0}
+#learn #stage{padding:15px 20px;margin:0;min-height:84px}
+.example{padding:18px 21px}.example label{color:#edf3ff}.demoScale{display:flex;gap:16px;align-items:center;margin:12px 0}
+.demoScale b{font-size:27px}.example input{width:100%;padding:0;margin:0;cursor:pointer;accent-color:#d8e8ff;background:linear-gradient(90deg,#fc948b 29.41%,#ffcd65 29.41% 58.82%,#64ddc0 58.82%);appearance:none;height:7px;border:0}
+#learn #exampleText{margin-bottom:0;font-size:14px}
+#terms summary{color:#e4edf8;font-weight:550;font-size:16px}
+#terms dl{margin:0}#terms dt{color:#77e3cd;font-weight:550}#terms dd{margin:3px 0 15px;color:#bacedf;line-height:1.6}
+.refs,.refs a{font-size:13px}.refs a{color:#78e3cf;padding:0;background:none;border:none;text-decoration:underline}
+@media(max-width:550px){#stops button{font-size:12px}.example .row{flex-wrap:wrap;gap:5px}.example small{font-size:11px}#learn #stage,.example{padding:13px}}
+[aria-busy=true] :is(.carrier h2,.carrier small,.reading,#trend,#info,#model,#bars,#bat,#screen,#clock,#stamp),#radios[aria-busy=true] td,#radios[aria-busy=true] th[id],.usage[aria-busy=true] strong,#speedLoad span,#hist[aria-busy=true]{
+background:linear-gradient(105deg,#203049 30%,#354865 50%,#203049 70%) 0 0/240% 100%;animation:shine 1.5s linear infinite;color:transparent!important;border-radius:8px;pointer-events:none}
+[aria-busy=true] :is(.reading,#info,#bars,.carrier h2) *{visibility:hidden}
+[aria-busy=true] .carrier small{display:inline-block;min-width:60%}
+#speedLoad:not([hidden]){display:flex;gap:12px;margin:18px 0}
+#speedLoad span{height:52px;flex:1}
+@keyframes shine{to{background-position:-240% 0}}
+@media(prefers-reduced-motion:reduce){.packets,[aria-busy=true] *,#speedLoad span,#hist[aria-busy=true]{animation:none!important}}
+</style>
+
 <article class=panel id=connect>
 <h3>Connect your Android phone</h3>
 <p>Install <a href="https://developer.android.com/tools/releases/platform-tools" target="_blank" rel=noopener>Android Platform Tools</a> on your computer. Run the commands below in a terminal where adb is available.</p>
@@ -168,6 +249,71 @@ h2{font-size:clamp(16px,1.6vw,21px);margin-bottom:5px;letter-spacing:-.4px}
 </style>
 <script>
 const el=id=>document.getElementById(id),colors=['#ffcc42','#42d9da'],bars=n=>[1,2,3,4].map(j=>'<i style="height:'+(4+j*4)+'px;opacity:'+(j<=n?1:.2)+'"></i>').join(''),fmt=n=>n??'—'
+const stages=[
+ 'You tap a link. Your phone sends small packets over radio to a nearby cell site. The green dots show the request. The gold dots show the reply.',
+ 'A cell is an area served by a radio. One tower can host several cells. The base station shares radio time and frequencies among nearby phones, then forwards packets over fiber or microwave.',
+ 'Your SIM identifies your subscription. The operator’s core network checks access and routes packets toward the internet. As you move, the network can hand your connection to another cell.',
+ 'A server receives your request and sends back the page in packets. Your phone puts them together. Downloads travel toward you, while uploads travel away from you.'
+]
+const stops=[...el('stops').children]
+stops.forEach((button,i)=>button.onclick=()=>{
+ stops.forEach(b=>b.setAttribute('aria-pressed',String(b===button)))
+ el('stage').textContent=stages[i]
+})
+stops[0].click()
+function rsrqGrade(q){return q>=-10?'Good':q>=-15?'Fair':'Poor'}
+el('exampleQ').oninput=()=>{
+ const n=Number(el('exampleQ').value),grade=rsrqGrade(n)
+ el('exampleValue').textContent=n+' dB'
+ el('exampleGrade').textContent=grade
+ el('exampleGrade').style.color={Good:'#64ddc0',Fair:'#ffcd65',Poor:'#fc948b'}[grade]
+ el('exampleText').textContent='At the same strong −78 dBm, '+({Good:'the radio signal is relatively clear. Speed still depends on network load.',Fair:'the signal is usable, but other traffic or interference may reduce quality.',Poor:'the signal stands out less from surrounding radio energy. Try a different spot and compare.'})[grade]
+}
+el('exampleQ').oninput()
+const glossary=[
+ ['Strength, quality and noise',[
+ ['RSRP · Reference signal received power','How strongly the cell reaches your phone. Around −80 dBm is strong. Below −110 dBm is weak. Think of how loud one voice sounds.'],
+ ['RSRQ · Reference signal received quality','How much the cell’s reference signal stands out from total received power. The app rates −10 dB or higher as good, −15 to below −10 as fair and below −15 as poor.'],
+ ['RSSNR · Signal-to-noise ratio of the reference signal','How clearly the reference signal rises above noise. Around 20 dB is much clearer than 0 dB. A negative value means noise power exceeds signal power. SINR also accounts for interference.'],
+ ['RSSI · Received signal strength indicator','Total received power, including unwanted energy. A loud room can still make one voice hard to hear. Check RSRQ alongside RSSI.'],
+ ['dBm and dB','dBm measures power relative to one milliwatt. −80 dBm is stronger than −90 dBm. dB compares two powers. A 10 dB increase means ten times the power, not ten times the speed.'],
+ ['Bars and missing values','Bars are the phone’s simplified rating and can differ between models. A dash means a missing reading. It does not mean zero.']]],
+ ['2G, 3G, H+, 4G and 5G',[
+ ['2G · GSM, GPRS and EDGE','Older mobile networks used for calls and basic data. EDGE is an upgrade for data.'],
+ ['3G · UMTS, HSPA and H+','HSPA improves 3G data. H+ means evolved HSPA. It can still work for light browsing.'],
+ ['4G · LTE','Long Term Evolution moves data in packets. LTE can serve many devices by dividing radio resources in time and frequency.'],
+ ['5G · NR','New Radio can use extra spectrum. Non-standalone mode (NSA) works alongside LTE. Standalone mode (SA) uses a 5G core. A busy 5G cell can be slower than a quiet LTE cell.'],
+ ['Registered, NR indication and unknown','Registered means Android reports the SIM on that network. An LTE cell may signal 5G availability without an active 5G connection. Unknown means the phone has not confirmed access. This dashboard does not scan for every possible network.'],
+ ['Roaming and data service','Roaming means another network is serving your subscription. Check your plan for costs. In service means registration is available. It does not prove your apps have internet access.']]],
+ ['Bands, channels and capacity',[
+ ['Band and channel','A band is a range of radio frequencies. A channel number identifies a specific allocation within the radio system. Bigger numbers are not a quality score. Lower frequencies often reach farther indoors.'],
+ ['Bandwidth · MHz','The width of a radio channel in megahertz. More width can carry more data under similar conditions. Android may show just one component.'],
+ ['Carrier aggregation','The phone can combine channels for extra capacity. Off is normal when idle. It does not mean the phone is broken.'],
+ ['CQI · Channel quality indicator','Feedback that helps the cell select a transmission rate. Higher usually means the phone can decode more data under the same reporting method.'],
+ ['Timing advance','A timing adjustment so signals from different phones reach the cell at the right time. It is not a precise distance or a speed rating.']]],
+ ['Speed tests and device health',[
+ ['Download and upload · Mbps','Megabits per second received and sent. Higher is faster. Eight megabits equal one megabyte. This short test can differ from a long download.'],
+ ['HTTPS time · ms','Milliseconds for the first secure request, including setup. Lower means a quicker response. It is different from a simple ping.'],
+ ['Wi-Fi, mobile data and VPN','Wi-Fi reaches a nearby router. Mobile data reaches a cell. A VPN adds another route. Phone default follows the phone’s routing. Direct tests request a specific connection outside the VPN.'],
+ ['CPU, RAM and storage','CPU shows recent processing load. RAM is working memory. Storage holds files. High RAM use alone is normal. Sustained CPU load can increase heat and drain the battery.'],
+ ['Battery and temperature','Charge is the energy left now. Temperature is the battery sensor reading, not the CPU temperature. Compare it under similar workloads.'],
+ ['ADB and history','Android Debug Bridge lets this computer read phone reports. Live readings update as they arrive. History summarizes each minute. Min and max are the lowest and highest readings. Mean is their average.']]]
+]
+for(let [title,items] of glossary){
+ const box=document.createElement('details'),summary=document.createElement('summary'),dl=document.createElement('dl')
+ summary.textContent=title
+ for(let [label,meaning] of items){
+   const term=document.createElement('dt'),text=document.createElement('dd')
+   term.textContent=label;text.textContent=meaning;dl.append(term,text)
+ }
+ box.append(summary,dl);el('terms').append(box)
+}
+const busy=(node,on)=>node.setAttribute('aria-busy',String(on))
+function finishStorageLoad(){
+ busy(document.querySelector('.usage'),false)
+ busy(el('hist'),false)
+}
+
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{})
 let installEvent
 function installed(){
@@ -271,7 +417,7 @@ el('name'+i).insertAdjacentHTML('beforeend',bars(n))
 el('net'+i).textContent='SIM '+(i+1)+' · '+networkLabel(d?.networks?.[i])
 el('p'+i).textContent=fmt(p)
 el('carrier'+i).textContent=name+' · SIM '+(i+1)
-el('quality'+i).textContent=q==null?'Quality unavailable':'Signal quality · '+(q>=-10?'Good':q>=-15?'Fair':'Poor')
+el('quality'+i).textContent=q==null?'Quality unavailable':'Signal quality · '+rsrqGrade(q)
 
 }
 const device=d?.device||{}
@@ -373,6 +519,8 @@ async function tick(){
   else if(Date.now()/1000-d.t>5)render(null,'No fresh readings. Check the phone connection.')
   else if(!live||d.t!==last)render(d)
  }catch{render(null,'Monitor server unavailable. Start monitor.py on your computer.')}
+ busy(document.querySelector('main'),false)
+ busy(el('radios'),false)
  setTimeout(tick,900)
 }
 render(null);tick();setInterval(draw,250)
@@ -394,8 +542,9 @@ async function sizes(){
  const estimate=await navigator.storage?.estimate?.().catch(()=>null)
  const size=estimate?.usageDetails?.indexedDB
  el('browserSize').textContent=size==null?'Unavailable':'≈ '+bytes(size)
- try{el('localSize').textContent=bytes((await (await fetch('/storage')).json()).bytes)}
+ try{el('localSize').textContent=bytes((await (await fetch('/storage',{signal:AbortSignal.timeout(4000)})).json()).bytes)}
  catch{el('localSize').textContent='Offline'}
+ busy(document.querySelector('.usage'),false)
 }
 el('exportAll').onclick=async()=>{
  const button=el('exportAll')
@@ -471,7 +620,7 @@ function appendRow(id,values){
 const stamp=m=>new Date(m*60000).toLocaleString('en-GB',{hour12:false})
 const avg=a=>a?+(a[0]/a[1]).toFixed(2):null
 const value=a=>!a?null:el('mode').value==='avg'?avg(a):a[el('mode').value==='min'?2:3]
-function statusError(e){el('storage').textContent='History error: '+e.message}
+function statusError(e){version++;finishStorageLoad();el('storage').textContent='History error: '+e.message}
 async function prune(){
  let cut=minute()-retention*1440
  await req(store('minutes','readwrite').delete(IDBKeyRange.upperBound(cut)))
@@ -518,6 +667,8 @@ async function scan(visit,all=false){
 function matches(i,s){return (el('slot').value===''||+el('slot').value===i)&&(!el('band').value||el('band').value===s[9])}
 async function historyView(){
  let token=++version,rows=[],bands=new Set(),data=[],totals=[null,null],names=[],metric=el('metric').value
+ setTimeout(()=>{if(token===version&&pendingPlot)busy(el('hist'),true)},160)
+ let pendingPlot=true
  let step=Math.ceil(Math.min(retention*1440,+el('period').value)/520)
  function add(obj,i,a){
  if(!a)return
@@ -533,7 +684,9 @@ async function historyView(){
  names[i]??=s[0]
  if(rows.length<100)rows.push([stamp(m),i+1+' · '+s[0],s[1],s[9]||null,s[10],s[12],n,a?.[2],avg(a),a?.[3]])
  })
+ pendingPlot=false
  if(token!==version)return
+ busy(el("hist"),false)
  let band=el('band').value
  el('band').replaceChildren(new Option('All bands',''))
  for(let b of bands)el('band').add(new Option('Band '+b,b))
@@ -617,7 +770,7 @@ async function showTests(){
 el('run').onclick=async()=>{
  let select=el('route'),label=select.selectedOptions[0].textContent
  if(!live||testing||!confirm('Use about 5 MB on '+label+'?'+(select.value==='-2'?'':' This direct test runs outside the VPN.')))return
- testing=true
+ testing=true;el("speedLoad").hidden=false
  select.disabled=el('run').disabled=true;el('reading').hidden=true
  el('result').textContent='Testing '+label+'… This can take about a minute.'
  try{
@@ -631,7 +784,7 @@ el('run').onclick=async()=>{
  el('result').textContent=label+' · '+stamp(r.t/60)
  try{await req(store('tests','readwrite').put({...r,route:label},r.t));await showTests()}catch{el('result').textContent+=' · Not saved in browser'}
  }catch(e){el('result').textContent='Test failed. '+(e.name==='TypeError'?'Monitor server unreachable.':e.message)}
- finally{testing=false;select.disabled=false;el('run').disabled=!live}
+ finally{testing=false;el("speedLoad").hidden=true;select.disabled=false;el('run').disabled=!live}
 }
 let opening=indexedDB.open('radio-history',1)
 opening.onupgradeneeded=()=>['minutes','meta','tests'].forEach(k=>opening.result.createObjectStore(k))
