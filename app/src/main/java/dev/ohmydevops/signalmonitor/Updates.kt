@@ -10,7 +10,7 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.net.*
 
-private fun apkName(tag:String) = "dev.ohmydevops.signalmonitor-${tag.removePrefix("v")}.apk"
+private fun apkName(tag:String) = "SignalMonitor-${tag.removePrefix("v")}.apk"
 
 internal fun newer(tag:String,installed:String):Boolean {
     fun parts(s:String):List<Int> {

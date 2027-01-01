@@ -6,7 +6,7 @@ if (apk) {
     .then(response => response.json())
     .then(({tag_name: tag, assets}) => {
       if (!/^v\d+\.\d+\.\d+$/.test(tag) || apk.hasAttribute('aria-busy')) return
-      const name = 'dev.ohmydevops.signalmonitor-' + tag.slice(1) + '.apk'
+      const name = 'SignalMonitor-' + tag.slice(1) + '.apk'
       if (!assets.some(asset => asset.name === name)) return
       apk.href = releases + '/download/' + tag + '/' + name
     }).catch(() => {})

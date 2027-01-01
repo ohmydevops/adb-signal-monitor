@@ -35,6 +35,9 @@ for(const [file,suffix] of [[apk,'.apk'],[bundle,'.aab'],['release/notes.en.md',
   } else copyFileSync(file,dest)
   files.push(name+suffix)
 }
+const publicApk = "SignalMonitor-" + version + ".apk"
+copyFileSync(apk, join(out, publicApk))
+files.push(publicApk)
 const signer=process.env.BAZAAR_SIGNER_JAR
 if(signer) {
   if(sha(signer)!=='1a28844a32a16953eabe99e81400db681e844e11bb3f3bb649b8243cdd4ed3eb') throw Error('Check Bazaar signer 0.1.13')
