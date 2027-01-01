@@ -5,6 +5,15 @@ import org.junit.Test
 import org.json.JSONObject
 
 class CellHistoryTest {
+    @Test fun halvesFollowSlotsEvenWhenOneIsMissing() {
+        val right=JSONObject().put("slot",2).put("rsrqDb",-16).put("previousCell","A")
+        val left=JSONObject().put("slot",1).put("rsrqDb",-9)
+        check(simHalf(listOf(right,left),1)==SimHalf(Pin.GOOD,false))
+        check(simHalf(listOf(left,right),2)==SimHalf(Pin.POOR,true))
+        check(simHalf(listOf(right),1)==SimHalf(Pin.UNKNOWN,false))
+        check(simHalf(listOf(right),2)==SimHalf(Pin.POOR,true))
+    }
+
     @Test fun colorsMatchQualityWithoutGuessingMissingSignals() {
         fun pin(q:Int)=pinFor(JSONObject().put("rsrqDb",q))
         check(pin(-10)==Pin.GOOD && pin(-11)==Pin.FAIR)

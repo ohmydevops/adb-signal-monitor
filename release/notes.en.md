@@ -1,1 +1,1 @@
-Color map points by signal quality for the selected SIM. Follow GPS from the bottom of the map and zoom in for direction arrows. With location enabled, History → Cells lists changes in the registered data cell when Android provides its identity.
+Zoom in to see both SIMs in each map point. The left half shows SIM 1 and the right half shows SIM 2. Zoom out for a simple route view.
