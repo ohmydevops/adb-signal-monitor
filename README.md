@@ -1,6 +1,6 @@
 # Signal Monitor
 
-Track signal quality, device health and internet speed. Choose one version. Each keeps its own local history.
+Track signal quality, device health and internet speed.
 
 | Version | How it works | Get started |
 | --- | --- | --- |
