@@ -60,10 +60,19 @@ internal class HistoryBudget(private val db:SQLiteDatabase,total:Long) {
     fun makeRoom() {
         if(count("page_count")<pages-reserve || used()<pages-reserve) return
         val target=pages-reserve-maxOf(2L,pages/100)
-        while(used()>target) {
-            val batch=((used()-target)*page/1024).coerceIn(16,4096)
-            val removed=db.delete("history","time <= (SELECT max(time) FROM (SELECT time FROM history ORDER BY time LIMIT $batch))",null)
+        var remaining=DatabaseUtils.queryNumEntries(db,"history")
+        var occupied=used()
+        while(occupied>target && remaining>0) {
+            // Estimate by the actual page density, then remeasure after each batch.
+            // Never let a single batch consume the newest timestamp.
+            val estimate=(remaining*((occupied-target).toDouble()/occupied)*.8).toLong()
+            val batch=estimate.coerceIn(1L,maxOf(1L,remaining/3))
+            val removed=db.delete("history","""time < (SELECT max(time) FROM history)
+                AND time <= (SELECT max(time) FROM
+                (SELECT time FROM history ORDER BY time LIMIT $batch))""",null)
             if(removed==0) break
+            remaining-=removed
+            occupied=used()
         }
     }
 }

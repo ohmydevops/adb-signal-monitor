@@ -16,8 +16,12 @@ class ArchiveTest {
                 val start=System.currentTimeMillis()
                 repeat(500) { db.saveSignals(start+it,listOf(sim,sim.copy(slot=2)),null) }
                 check(c.getDatabasePath("monitor.db").length()<=950_000L)
+                db.retention(30,defaultLimit)
+                repeat(1200) { db.saveSignals(start+500+it,listOf(sim,sim.copy(slot=2)),null) }
+                db.retention(30,1_000_000L)
+                check(c.getDatabasePath("monitor.db").length()<=950_000L)
                 db.readableDatabase.rawQuery("SELECT min(time),max(time),min(n) FROM (SELECT time,count(*) n FROM history GROUP BY time)",null).use {
-                    check(it.moveToFirst() && it.getLong(0)>start && it.getLong(1)==start+499 && it.getInt(2)==2)
+                    check(it.moveToFirst() && it.getLong(0)>start && it.getLong(1)==start+1699 && it.getInt(2)==2)
                 }
             } finally {
                 db.clear()
