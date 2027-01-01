@@ -132,7 +132,8 @@ internal fun connected(a:Long,b:Long,seconds:Int) = b-a in 1..(seconds*1000L+350
             val status by Gps.status.collectAsState()
             val seconds by Monitor.seconds.collectAsState()
             Text("GPS · $status",color=carbonBlue)
-            Text(if(!Gps.enabled.value) "Enable Include location in Settings to map new readings."
+            val enabled by Gps.enabled.collectAsState()
+            Text(if(!enabled) "Enable Include location in Settings to map new readings."
                 else "Waiting for a signal reading with a fresh GPS fix · ${seconds}s interval.",color=muted)
         }
         data.isEmpty() -> Text(if(map) "No GPS points in this range. Enable Include location in Settings and wait for a GPS fix." else "No readings in this range.",color=muted)
