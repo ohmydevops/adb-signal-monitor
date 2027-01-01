@@ -47,8 +47,8 @@ td,th{padding:11px 10px;border-bottom:1px solid #283549}th{color:#96abc4}
 <nav aria-label="Monitor">
 <a href="#cards">Overview</a><a href="#details">Details</a><a href="#history">History</a><a href="#speed">Speed test</a><a href="#settings">Settings</a><a href="#connect">Connect</a><a href="#learn">Learn</a></nav>
 <aside id="adbSafety" role="note" aria-labelledby="safetyTitle" hidden>
-<div><strong id="safetyTitle">ADB safety</strong>
-<p>Only trust known computers and AI agents. Prefer local tools. You’re responsible for access you grant. Turn off USB and wireless debugging when done.</p></div>
+<div><strong id="safetyTitle">Desktop only · ADB safety</strong>
+<p>Use a trusted computer and prefer local tools. Never give untrusted AI agents access. You’re responsible for permissions you grant. Turn off USB and wireless debugging when done.</p></div>
 <button id="dismissSafety" type="button" aria-label="Dismiss safety reminder">×</button>
 </aside>
 <script>
@@ -207,6 +207,7 @@ background:linear-gradient(105deg,#203049 30%,#354865 50%,#203049 70%) 0 0/240% 
 
 <article class=panel id=connect>
 <h3>Connect your Android phone</h3>
+<p style="color:#ffd384;font-size:14px">ADB lets an authorized computer run commands on your phone. Only authorize a computer you trust. Keep pairing codes private and never give an untrusted AI agent access. Turn off USB debugging and Wireless debugging when finished.</p>
 <p>Install <a href="https://developer.android.com/tools/releases/platform-tools" target="_blank" rel=noopener>Android Platform Tools</a> on your computer. Run the commands below in a terminal where adb is available.</p>
 <p>On the phone, open Settings → About phone. Tap Build number seven times. On Samsung, look under Software information.</p>
 <div class=controls><button id=wifiTab class=primary>Wi-Fi</button><button id=usbTab>USB cable</button></div>

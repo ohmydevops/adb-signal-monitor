@@ -1,18 +1,27 @@
-# ADB Signal Monitor
+# Signal Monitor
 
-Monitor your Android phone’s signal quality, battery, CPU and memory in real time. Track network history and test internet speed from the phone. Run on Android without ADB or use the desktop dashboard on Windows, macOS and Linux.
+Track signal quality, device health and internet speed. Choose one version. Each keeps its own local history.
 
-[**Android APK**](https://github.com/ohmydevops/adb-signal-monitor/releases/latest) · [Android guide](guides/android.md) · [Preview](https://ohmydevops.github.io/adb-signal-monitor/) · [Download ZIP](https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip)
+| Version | How it works | Get started |
+| --- | --- | --- |
+| **Native Android** | Install on your phone. No computer or ADB needed. Optional background recording. | [Get the APK](https://github.com/ohmydevops/adb-signal-monitor/releases/latest) · [Android guide](guides/android.md) |
+| **Desktop** | Connect your phone via ADB over USB or Wi-Fi. Open the dashboard on Windows, macOS or Linux. | [Download ZIP](https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip) · [Desktop guide](guides/setup.md) |
+
+[Website](https://ohmydevops.github.io/adb-signal-monitor/) · [Illustrated signal guide](https://ohmydevops.github.io/adb-signal-monitor/learn.html)
+
+> [!WARNING]
+> **Desktop only** — ADB lets an authorized computer run commands on your phone. Only authorize a computer you trust. Keep pairing codes private and never give an untrusted AI agent access. Turn off USB debugging and Wireless debugging when finished.
 
 <a href="docs/irancell-hamrah-aval.png"><img src="docs/irancell-hamrah-aval.png" width="440" alt="Signal Monitor preview with sample Irancell and Hamrah Aval readings"></a>
 
-### Desktop setup with an agent
+### Desktop setup with a trusted local agent
 
 ```text
 Clone https://github.com/ohmydevops/adb-signal-monitor.
 Detect my OS, install missing prerequisites and guide me through
 USB or Wi-Fi debugging. Start the dashboard, verify live readings
-and give me the local URL.
+and give me the local URL. Let me enter pairing codes myself.
+Remind me to disable debugging when done.
 ```
 
 ### Desktop quick start
