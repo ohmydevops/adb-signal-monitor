@@ -4,7 +4,7 @@ Monitor your Android phone’s signal quality, battery, CPU and memory in real t
 
 [Preview](https://ohmydevops.github.io/adb-signal-monitor/) · [Download ZIP](https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip) · [فارسی](README.fa.md)
 
-<a href="docs/dashboard.png"><img src="docs/dashboard.png" width="440" alt="Signal Monitor preview with sample Irancell and Hamrah Aval readings"></a>
+<a href="docs/irancell-hamrah-aval.png"><img src="docs/irancell-hamrah-aval.png" width="440" alt="Signal Monitor preview with sample Irancell and Hamrah Aval readings"></a>
 
 ### Ask your agent
 

@@ -57,3 +57,10 @@ Physical size: 1440x3088
 """, previous)
         self.assertEqual(stats, dict(cpu=20, ram=[680,1000], disk=[840,1200],
                                      screen="1440x3088", charging=2))
+
+class RegistrationTest(unittest.TestCase):
+    def test_cell_indication_is_not_registration(self):
+        raw = 'domain=PS transportType=WWAN registrationState=HOME accessNetworkTechnology=LTE isNrAvailable = true'
+        self.assertEqual(monitor.registration(raw),dict(registered='LTE',nr='true'))
+        for other in [raw.replace('HOME','DENIED'),raw.replace('WWAN','WLAN'),raw.replace('PS','CS'),'']:
+            self.assertEqual(monitor.registration(other),dict(registered=None,nr=None))

@@ -28,7 +28,7 @@ td,th{padding:11px 10px;border-bottom:1px solid #283549}th{color:#96abc4}
 <canvas id=trend aria-label="Live LTE signal strength in dBm for both SIMs"></canvas>
 <div class="row bottom"><small id=stamp></small><a href="#history">View history →</a></div>
 </article><aside><div class=phone><div class="phone-status"><span id=bars></span><span id=bat></span></div><div class=clock id=clock></div><span id=model>Android</span><span id=screen></span><div class=glass id=info></div></div></aside></main>
-<article class=panel id=details><h3>Radio details</h3><table id=radios><thead><tr><th>Measurement</th><th id=carrier0 style="color:#ffcc42"></th><th id=carrier1 style="color:#42d9da"></th></tr></thead><tbody id=radioData></tbody></table><p>Higher RSRP, RSRQ and RSSNR are better. A dash means the phone did not report a value.</p>
+<article class=panel id=details><h3>Radio details</h3><table id=radios><thead><tr><th>Measurement</th><th id=carrier0 style="color:#ffcc42"></th><th id=carrier1 style="color:#42d9da"></th></tr></thead><tbody id=radioData></tbody></table><p>Unknown means unverified. A 5G indication from the serving LTE cell does not guarantee access. Higher RSRP, RSRQ and RSSNR are better. A dash means the phone did not report a value.</p>
 <details><summary>How quality is rated</summary><p>Overview uses LTE RSRQ as a guide. Good is −10 dB or higher, fair is −15 to below −10, and poor is below −15. These labels do not predict internet speed.</p></details></article>
 <style>
 canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Arial,sans-serif}#status,.clock,#stamp{font-variant-numeric:tabular-nums}header{flex-direction:row-reverse}h2{font-size:21px}.flash{animation:beat .65s ease-out}@keyframes beat{from{box-shadow:0 0 0 1px #66ebbc,0 0 18px #66ebbc55}to{box-shadow:0 0 0 8px transparent}}.glass{margin-top:89px}article{padding:18px 22px}
@@ -56,20 +56,30 @@ canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Aria
 <details><summary>How the test works</summary><p>Cloudflare receives a 4 MB download request and a 1 MB upload from the phone. Speeds include connection overhead. HTTPS time measures the first request, including setup. It is not a ping. Short tests may vary.</p></details>
 <details><summary>Previous results</summary><div class=scroll><table><thead><tr><th>Time</th><th>Route</th><th>Down Mbps</th><th>Up Mbps</th><th>HTTPS ms</th></tr></thead><tbody id=tests></tbody></table></div></details></article>
 <article class=panel id=settings>
-<h3>Desktop app</h3>
-<button class=primary hidden id=install>Install Signal Monitor</button>
-<p id=installHelp>Open this page in Chrome or Edge and choose Install from the browser menu if available. Keep the local monitor running for live readings.</p>
-<hr style="border:0;border-top:1px solid #2b384a;margin:24px 0">
-<h3>History settings</h3>
-<p id=current></p>
-<label for=keep>Keep signal and speed history for</label>
-<div class=controls><select id=keep><option value=7>7 days</option><option value=30>30 days (default)</option><option value=90>90 days</option><option value=365>365 days</option><option value="">Custom</option></select>
+<div class=row><h3>History &amp; storage</h3><small id=current></small></div>
+<div class=usage><div>Browser archive<strong id=browserSize>—</strong></div><div>Local buffer<strong id=localSize>—</strong></div><div>History<strong id=minutes>—</strong></div></div>
+<div class="row manage"><label for=keep>Keep history for</label><div class=controls><select id=keep><option value=7>7 days</option><option value=30>30 days (default)</option><option value=90>90 days</option><option value=365>365 days</option><option value="">Custom</option></select>
 <label id=custom hidden><input id=days aria-label="Custom days" type=number min=1 max=365 required value=30> days</label>
 <button id=save class=primary disabled>Save</button></div>
-<p id=feedback role=status>Older records are deleted automatically.</p>
-<details><summary>Browser storage</summary>
-<small id=storage></small><p>History stays in this browser. Open the dashboard daily to sync the last 24 hours from the computer. Clearing site data removes your browser archive.</p>
-<button id=persist>Ask browser to keep data</button><p id=savedMsg></p></details></article>
+</div>
+<small id=feedback role=status>Older records are deleted automatically.</small>
+<div class="row manage"><button id=exportAll class=primary>Export all · JSON</button><button id=wipe>Clear all history</button></div>
+<small id=actionMsg role=status>Includes signal history and speed tests.</small>
+<details><summary>Storage details</summary><small id=storage></small>
+<p>Browser size estimates IndexedDB usage for this site. The local file buffers 24 hours. Open the dashboard daily. Clearing history affects this browser and the local buffer, not other browser profiles or exported files.</p>
+<button id=persist>Protect browser storage</button><p id=savedMsg></p></details>
+<details id=desktop><summary>Desktop app</summary>
+<button class=primary hidden id=install>Install Signal Monitor</button>
+<p id=installHelp>Choose Install in Chrome or Edge when available. Keep the local monitor running.</p></details></article>
+<style>
+#settings{max-width:660px;padding:24px}
+#settings h3{margin:0}#settings .manage{flex-wrap:wrap;gap:8px;margin-top:18px}
+#settings .controls{margin:0}#settings button,#settings select{font:14px system-ui;padding:9px 13px;min-width:0}
+#settings details{margin-top:12px}#settings summary{padding:10px 0}#settings small{display:block;margin-top:6px}
+#settings #wipe{color:#ffa7a7;background:transparent;border-color:#75404b}
+.usage{display:flex;gap:15px;flex-wrap:wrap;background:#0b131f;padding:16px;border-radius:12px;margin-top:18px}
+.usage div{flex:auto;font-size:12px;color:#aebed0}.usage strong{color:#eef6ff;font:600 17px system-ui}
+</style>
 <article class=panel id=connect>
 <h3>Connect your Android phone</h3>
 <p>Install <a href="https://developer.android.com/tools/releases/platform-tools" target="_blank" rel=noopener>Android Platform Tools</a> on your computer. Run the commands below in a terminal where adb is available.</p>
@@ -187,12 +197,13 @@ el('cards').innerHTML=colors.map((c,i)=>`
 <div class=reading><b id="p${i}"></b> <small>dBm</small></div>
 <small id="quality${i}"></small></a>`).join('')
 let testing=false
-function compare(sims){
+function compare(sims,networks){
  const rows=el('radioData')
  const groups=[
  ['Signal quality',[[2,'Strength','RSRP','dBm'],[3,'Quality','RSRQ','dB'],[4,'Signal to noise','RSSNR','dB'],[6,'Received power','RSSI','dBm']]],
  ['Radio network',[[1,'Network'],[9,'Band'],[10,'Channel'],[11,'Bandwidth','','MHz'],[13,'Carrier aggregation']]],
  ['Connection',[[12,'Data service'],[14,'Roaming']]],
+ ['Cellular registration',[[20,'5G NR'],[21,'4G LTE'],[22,'H+'],[23,'3G / HSPA'],[24,'2G']]],
  ['Additional readings',[[7,'Channel quality','CQI'],[8,'Timing advance'],[15,'5G strength','SS-RSRP','dBm'],[16,'5G quality','SS-RSRQ','dB'],[17,'5G signal to noise','SS-SINR','dB']]]]
  rows.replaceChildren()
  for(let [title,fields] of groups){
@@ -205,7 +216,7 @@ function compare(sims){
      head.scope='row';head.textContent=name;tr.append(head)
      if(abbr){let small=document.createElement('small');small.textContent=abbr;head.append(small)}
      for(let sim of sims){
-       let v=sim[k]
+       let v=k>=20?coverage(networks?.[sims.indexOf(sim)])[k-20]:sim[k]
        if(k===11&&v!=null)v/=1000
        if(k===12&&v)v=v.replaceAll('_',' ').toLowerCase()
        if(v==='false'||v==='true')v=v==='true'?'Yes':'No'
@@ -235,7 +246,7 @@ function showSignalIcon(sims){
  icon.innerHTML='<svg aria-hidden="true" width="20" height="18" style="margin:0;width:20px;height:18px" viewBox="0 0 20 18" fill="currentColor">'+shapes+'</svg>'
 }
 function render(d,why='Checking phone…'){
- compare(d?.s||[[],[]])
+ compare(d?.s||[[],[]],d?.networks)
  el('notice').hidden=!!d||why==='Checking phone…'
  el('reason').textContent=d?'':why
  el('run').disabled=testing||!d
@@ -257,7 +268,7 @@ let s=d?.s[i]||[]
 el('route').options[i+2].textContent='SIM '+(i+1)+' · '+name+' · direct'
 el('name'+i).textContent=name+' '
 el('name'+i).insertAdjacentHTML('beforeend',bars(n))
-el('net'+i).textContent='SIM '+(i+1)+' · '+fmt(net)
+el('net'+i).textContent='SIM '+(i+1)+' · '+networkLabel(d?.networks?.[i])
 el('p'+i).textContent=fmt(p)
 el('carrier'+i).textContent=name+' · SIM '+(i+1)
 el('quality'+i).textContent=q==null?'Quality unavailable':'Signal quality · '+(q>=-10?'Good':q>=-15?'Fair':'Poor')
@@ -365,6 +376,72 @@ async function tick(){
  setTimeout(tick,900)
 }
 render(null);tick();setInterval(draw,250)
+function networkLabel(n){
+ const rat=n?.registered
+ if(n?.nr==='connected')return '4G + 5G NSA'
+ return ({LTE:'4G LTE',LTE_CA:'4G LTE',NR:'5G NR',HSPAP:'H+', 'HSPA+':'H+',UMTS:'3G',HSPA:'3G HSPA',HSDPA:'3G HSDPA',HSUPA:'3G HSUPA',EDGE:'2G EDGE',GSM:'2G GSM',GPRS:'2G GPRS'})[rat]||rat||'Unknown'
+}
+function coverage(n){
+ let rat=n?.registered
+ const active=networkLabel(n)
+ const status=key=>active.startsWith(key)?'Registered':'Unknown'
+ let nr=rat==='NR'?'Registered':n?.nr==='connected'?'Connected (NSA)':n?.nr==='true'?'Cell reports NR':n?.nr==='false'?'No NR indication':'Unknown'
+ return [nr,status('4G'),status('H+'),status('3G'),status('2G')]
+}
+const bytes=n=>n==null?'Unavailable':n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(2)+' MB'
+async function sizes(){
+ if(!db||el('settings').hidden)return
+ const estimate=await navigator.storage?.estimate?.().catch(()=>null)
+ const size=estimate?.usageDetails?.indexedDB
+ el('browserSize').textContent=size==null?'Unavailable':'≈ '+bytes(size)
+ try{el('localSize').textContent=bytes((await (await fetch('/storage')).json()).bytes)}
+ catch{el('localSize').textContent='Offline'}
+}
+el('exportAll').onclick=async()=>{
+ const button=el('exportAll')
+ button.disabled=true
+ try{
+  await sync()
+  const tests=(await req(store('tests').getAll())).map(r=>({utc:new Date(r.t*1000).toISOString(),route:r.route,download_mbps:r.down,upload_mbps:r.up,https_ms:r.latency}))
+  const meta={schema:'adb-signal-monitor/1',exportedUTC:new Date().toISOString(),retentionDays:retention,speedTests:tests}
+  const parts=[JSON.stringify(meta).slice(0,-1)+',"radioMinutes":[']
+  let count=0,chunk=''
+  await scan((m,i,s,stats,samples)=>{
+   const readings={}
+   for(const [k,a] of Object.entries(stats))readings[fields[k]||k]={count:a[1],min:a[2],max:a[3],mean:a[0]/a[1]}
+   const row={utc:new Date(m*60000).toISOString(),sim:i+1,operator:s[0],network:s[1],band:s[9]||null,channel:s[10],service:s[12],aggregation:s[13],roaming:s[14],samples,readings}
+   chunk+=(count++?',':'')+JSON.stringify(row)
+   if(chunk.length>524288){parts.push(new Blob([chunk]));chunk=''}
+  },true)
+  parts.push(chunk,']}')
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob(parts,{type:'application/json'}))
+  link.download='signal-history-'+new Date().toISOString().slice(0,10)+'.json'
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+  el('actionMsg').textContent=count+' radio records · '+tests.length+' speed tests'
+ }catch(e){el('actionMsg').textContent=e.message}
+ finally{button.disabled=false}
+}
+el('wipe').onclick=async()=>{
+ if(!db||testing||syncing){el('actionMsg').textContent='Wait for the current operation to finish.';return}
+ if(!confirm('Permanently delete all radio history and speed tests in this browser and clear the computer’s 24-hour buffer? New readings will start immediately.'))return
+ syncing=true
+ try{
+  const res=await fetch('/clear',{method:'POST',headers:{'X-Probe':'1','X-Confirm':'delete-history'}})
+  if(!res.ok)throw Error('Local buffer unavailable. History was not cleared.')
+  const data=await res.json()
+  if(!data.cleared)throw Error(data.error||'Clear failed')
+  const tx=db.transaction(['minutes','tests','meta'],'readwrite')
+  for(let key of ['minutes','tests','meta'])tx.objectStore(key).clear()
+  tx.objectStore('meta').put(data.cleared,'last')
+  await new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=()=>no(tx.error)})
+  localStorage.lastClear=String(data.cleared)
+  location.reload()
+ }catch(e){el('actionMsg').textContent=e.message}
+ finally{syncing=false}
+}
+addEventListener('storage',e=>{if(e.key==='lastClear'||e.key==='retention')location.reload()})
+
 const fields={2:'RSRP (dBm)',3:'RSRQ (dB)',4:'RSSNR (dB)',5:'Signal bars',6:'RSSI (dBm)',7:'CQI',8:'Timing advance',11:'Bandwidth (kHz)',15:'NR SS-RSRP (dBm)',16:'NR SS-RSRQ (dB)',17:'NR SS-SINR (dB)'}
 for(const [id,title] of Object.entries(fields))el('metric').add(new Option(title,id))
 const minute=()=>Math.floor(Date.now()/60000),req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})
@@ -373,7 +450,7 @@ function displayRetention(){
  el('days').value=retention
  el('keep').value=[7,30,90,365].includes(retention)?String(retention):''
  el('custom').hidden=!!el('keep').value
- el('current').textContent='Currently keeping '+retention+(retention===1?' day':' days')+' in this browser.'
+ el('current').textContent=retention+(retention===1?' day':' days')
  el('save').disabled=true
 }
 displayRetention()
@@ -401,14 +478,18 @@ async function prune(){
  await req(store('tests','readwrite').delete(IDBKeyRange.upperBound(cut*60)))
  let count=await req(store('minutes').count())
  let saved=await navigator.storage?.persisted?.()
- el('storage').textContent=count.toLocaleString('en-US')+' recorded minutes · '+retention+' days · '+(saved?'Persistent':'Browser-managed')+' · Last sync '+new Date().toLocaleTimeString('en-GB')
+ el('minutes').textContent=count.toLocaleString('en-US')+' min'
+ await sizes()
+ el('storage').textContent=(saved?'Persistent':'Browser-managed')+' · Last sync '+new Date().toLocaleTimeString('en-GB')
 }
 async function sync(){
  if(syncing||!db)return
  syncing=true
  try{
  let since=(await req(store('meta').get('last')))||0
+ let generation=localStorage.lastClear
  let batch=await (await fetch('/sync?'+since,{signal:AbortSignal.timeout(5000)})).json()
+ if(generation!==localStorage.lastClear)return
  if(batch.length){
  let groups=new Map()
  for(let [time,r] of batch){
@@ -424,8 +505,8 @@ async function sync(){
  if(!el('history').hidden&&(+el('period').value<=1440||!points.length||minute()%5===0))await historyView()
  }catch(e){statusError(e)}finally{syncing=false}
 }
-async function scan(visit){
- let end=minute(),start=end-Math.min(+el('period').value,retention*1440)+1
+async function scan(visit,all=false){
+ let end=minute(),start=end-(all?retention*1440:Math.min(+el('period').value,retention*1440))+1
  for(let high=end;high>=start;high-=4320){
  let low=Math.max(start,high-4319)
  let bucket=store('minutes'),range=IDBKeyRange.bound(low,high)
@@ -554,7 +635,7 @@ el('run').onclick=async()=>{
 }
 let opening=indexedDB.open('radio-history',1)
 opening.onupgradeneeded=()=>['minutes','meta','tests'].forEach(k=>opening.result.createObjectStore(k))
-opening.onsuccess=()=>{db=opening.result;sync();setInterval(sync,30000);window.addEventListener('focus',sync)}
+opening.onsuccess=()=>{db=opening.result;prune().catch(statusError);sync();setInterval(sync,30000);window.addEventListener('focus',sync)}
 opening.onerror=()=>statusError(opening.error)
 function navigate(){
  const links=[...document.querySelectorAll('nav a')]
@@ -565,6 +646,7 @@ function navigate(){
  }
  document.querySelector('main').hidden=id!=='cards'
  for(const panel of document.querySelectorAll('.panel'))panel.hidden=panel.id!==id
+ if(id==='settings')sizes()
  if(id==='history'&&db)historyView().catch(statusError)
  window.scrollTo(0,0)
 }

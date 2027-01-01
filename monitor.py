@@ -68,6 +68,19 @@ def device_stats(body, previous=None):
         stats["disk"] = [int(disk[2]), int(disk[1])]
     return stats
 
+def registration(raw):
+    # Packet-switched cellular registration only. Ignore Wi-Fi calling and voice.
+    ps = re.search(r"domain=PS\s+transportType=WWAN\b(.*?)(?=NetworkRegistrationInfo|\n|$)", raw)
+    if not ps or not re.search(r"\bregistrationState=(HOME|ROAMING)\b",ps[1]):
+        return {"registered":None,"nr":None}
+    rat=field(ps[1],r"accessNetworkTechnology=([A-Za-z0-9_+]+)")
+    nr=None
+    if rat in ("LTE","LTE_CA"):
+        nr=field(ps[1],r"isNrAvailable\s*=\s*(true|false)")
+        if re.search(r"\bnrState\s*=\s*CONNECTED\b",ps[1]):
+            nr="connected"
+    return {"registered":rat,"nr":nr}
+
 def read(previous=None):
     codes, nets, model, body = shell(QUERY).split("\n", 3)
     if "permission denial" in body.lower():
@@ -77,8 +90,10 @@ def read(previous=None):
     if not phones:
         raise ValueError()
     sims = []
+    networks = []
     for i in range(2):
         raw = phones.get(str(i), "")
+        networks.append(registration(raw))
         code = (codes.split(",")+["",""])[i]
         tech = (nets.split(",")+["",""])[i]
         name = {"43235":"Irancell", "43211":"Hamrah Aval"}.get(code)
@@ -94,7 +109,7 @@ def read(previous=None):
                      field(raw,"isUsingCarrierAggregation=(true|false)"),
                      field(raw,"mIsDataRoamingFromRegistration=(true|false)"),
                      number(sig,"ssRsrp = ?"),number(sig,"ssRsrq = ?"),number(sig,"ssSinr = ?")])
-    return dict(device=device_stats(body, previous), t=time.time(), model=model, s=sims, b=number(body,"level: "),
+    return dict(networks=networks,device=device_stats(body, previous), t=time.time(), model=model, s=sims, b=number(body,"level: "),
                 temp=number(body,"temperature: ",-500,1000), wifi=number(body,"RSSI: "))
 
 def aggregate(rows, sample):
@@ -131,6 +146,18 @@ def diagnose(exc):
         return "Access denied by Android. Check debugging permissions."
     return "Phone data unavailable. Check ADB and Android radio permissions."
 
+buffer_lock = threading.Lock()
+cleared = 0
+
+def clear_buffer():
+    global cleared
+    with buffer_lock, sqlite3.connect(DB) as db:
+        db.execute("DELETE FROM radio")
+        db.commit()
+        cleared = time.time()
+        db.execute("VACUUM")
+    return cleared
+
 def poll():
     global state
     previous = []
@@ -138,6 +165,7 @@ def poll():
     with sqlite3.connect(DB) as db:
         for k,data in db.execute("SELECT k,data FROM radio WHERE m=?", (int(time.time()//60),)):
             rows[k] = json.loads(data)
+        epoch = cleared
         saved = 0
         while True:
             try:
@@ -146,15 +174,20 @@ def poll():
             except (OSError,ValueError,subprocess.SubprocessError) as exc:
                 previous.clear()
                 state = {"error":diagnose(exc)}
-            now = time.time()
-            if now-saved >= 10:
-                with db:
-                    db.execute("DELETE FROM radio WHERE m<=?", (int(now//60)-1440,))
-                    for k,r in rows.items():
-                        db.execute("INSERT OR REPLACE INTO radio VALUES(?,?,?,?)",
-                                   (k,r["m"],now,json.dumps(r)))
-                rows = {k:r for k,r in rows.items() if r["m"]==int(now//60)}
-                saved = now
+            with buffer_lock:
+                if epoch != cleared:
+                    rows.clear()
+                    epoch = cleared
+                    saved = 0
+                now = time.time()
+                if now-saved >= 10:
+                    with db:
+                        db.execute("DELETE FROM radio WHERE m<=?", (int(now//60)-1440,))
+                        for k,r in rows.items():
+                            db.execute("INSERT OR REPLACE INTO radio VALUES(?,?,?,?)",
+                                       (k,r["m"],now,json.dumps(r)))
+                    rows = {k:r for k,r in rows.items() if r["m"]==int(now//60)}
+                    saved = now
             time.sleep(.7)
 
 def speed(slot):
@@ -209,6 +242,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply((ROOT/url.path[1:]).read_bytes(), ASSETS[url.path])
         if url.path=="/":
             return self.reply((ROOT/"index.html").read_bytes())
+        if url.path=="/storage":
+            return self.reply({"bytes":DB.stat().st_size})
         if url.path=="/live":
             return self.reply(state if url.query=="status" or "error" not in state else None)
         if url.path=="/sync" and re.fullmatch(r"[0-9]{1,12}(?:\.[0-9]{1,12})?",url.query):
@@ -220,6 +255,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.valid() or self.headers.get("Origin")!="http://"+self.headers["Host"] or self.headers.get("X-Probe")!="1":
             return self.send_error(403)
+        if self.path=="/clear" and self.headers.get("X-Confirm")=="delete-history":
+            if not lock.acquire(False):
+                return self.reply({"error":"Wait for the speed test to finish."})
+            try:
+                return self.reply({"cleared":clear_buffer()})
+            finally:
+                lock.release()
         if self.path not in ("/test/-2","/test/-1","/test/0","/test/1"):
             return self.send_error(404)
         if not lock.acquire(False):
