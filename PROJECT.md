@@ -7,3 +7,5 @@ Desktop ADB dashboard and standalone Android app. Preserve desktop URLs, browser
 Use the desktop overview as reference. MainActivity.kt defines shared dark Material typography, rounded panels, 16 dp gutters and gold/teal series. Keep numbers secondary outside Overview. Unknown readings use a dash.
 
 Desktop discovery groups USB and Wi-Fi by hashed phone identity. Keep legacy history separate. Use synthetic fixtures for multi-device screenshots. Android History pages are grouped by timestamp. Drawer opening is button-only.
+
+Pages uses a synthetic three-phone demo and separate Android and desktop guides. Keep SignalMonitor.apk alongside the versioned signed APK in each release for direct downloads.

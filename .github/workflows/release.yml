@@ -90,4 +90,6 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           sha256sum --check SHA256SUMS.txt
+          cp "dev.ohmydevops.signalmonitor-$VERSION.apk" SignalMonitor.apk
+          sha256sum SignalMonitor.apk >> SHA256SUMS.txt
           gh release create "v$VERSION" ./* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "v$VERSION" --notes-file ./*-en.md

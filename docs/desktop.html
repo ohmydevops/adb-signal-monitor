@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Desktop dashboard · Signal Monitor</title>
+<meta name="description" content="Track signal quality and speed directly on Android without ADB, or connect your phone to a Windows, macOS or Linux computer via ADB over USB or Wi-Fi.">
+<link rel="canonical" href="https://ohmydevops.github.io/adb-signal-monitor/desktop.html">
+<link rel="icon" href="icon.png">
+<meta name="theme-color" content="#f8f8f4">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:site_name" content="Signal Monitor">
+<meta property="og:title" content="Desktop dashboard · Signal Monitor">
+<meta property="og:description" content="Track signal quality and speed directly on Android without ADB, or connect your phone to a Windows, macOS or Linux computer via ADB over USB or Wi-Fi.">
+<meta property="og:url" content="https://ohmydevops.github.io/adb-signal-monitor/desktop.html">
+<meta property="og:image" content="https://ohmydevops.github.io/adb-signal-monitor/social.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Signal Monitor with illustrative Irancell and Hamrah Aval readings">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Signal Monitor">
+<meta name="twitter:description" content="Track signal quality and speed directly on Android without ADB, or connect your phone to a Windows, macOS or Linux computer via ADB over USB or Wi-Fi.">
+<meta name="twitter:image" content="https://ohmydevops.github.io/adb-signal-monitor/social.png">
+<meta name="twitter:image:alt" content="Live Android dashboard with illustrative signal and device metrics">
+<link rel="stylesheet" href="site.css">
+<header><a class="brand" href="./"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Signal Monitor</a><a href="https://github.com/ohmydevops/adb-signal-monitor">GitHub ↗</a></header>
+<main><div class="desktop"><h1>Desktop dashboard</h1>
+<p>View all connected phones on one chart. Select a phone for its device stats and history.</p><p class="caution"><b>Before connecting</b> · ADB can run commands on your phone. Only authorize computers and agents you trust. Disable USB and wireless debugging afterward.</p>
+<nav><a class=cta href="https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip">Download ZIP ↓</a></nav></div>
+<img src="all-phones.png" alt="All phones with simulated readings">
+<h2 id="setup">Desktop setup</h2><ol><li>Extract the desktop ZIP. Install <a href="https://www.python.org/downloads/">Python 3.9+</a> and extract <a href="https://developer.android.com/tools/releases/platform-tools">Platform Tools</a> into the project as <code>platform-tools</code>.</li><li>Launch <code>Monitor.cmd</code> on Windows, <code>Monitor.command</code> on Mac or run <code>sh Monitor.sh</code> on Linux.</li><li>Follow Connect in the local dashboard to authorize your Android phone via USB or Wi-Fi. Keep the terminal open.</li><li>For a separate app window, open Settings in Chrome or Edge and choose Install when available.</li><li>When finished, disable USB debugging and Wireless debugging in Developer options on the phone.</li></ol>
+<img src="irancell-hamrah-aval.png" alt="Single phone with sample readings">
+<section>
+<div class="top"><h2>Desktop setup with a trusted agent</h2>
+<button id="copy"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M4 13H3Q2 13 2 12V4Q2 2 4 2H12Q13 2 13 4V5"/></svg><span aria-live="polite">Copy prompt</span></button></div>
+<p>Optional. Prefer a local agent you trust. Enter pairing codes yourself.</p>
+<pre id="prompt">Clone <span>https://github.com/ohmydevops/adb-signal-monitor</span>
+Detect my OS and install missing prerequisites.
+Guide me through USB or Wi-Fi debugging. Let me enter pairing codes locally.
+Start the dashboard, check live readings and give me the local URL.
+Remind me to disable debugging when done.</pre>
+</section>
+<script>
+const button=document.getElementById('copy'),label=button.querySelector('span')
+button.onclick=async()=>{
+ try{await navigator.clipboard.writeText(document.getElementById('prompt').textContent);label.textContent='Copied ✓'}
+ catch{label.textContent='Select and copy manually'}
+ setTimeout(()=>label.textContent='Copy prompt',2500)
+}
+</script>
+</main>
+<footer>
+  <b><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Signal Monitor</b>
+  <nav aria-label="Resources">
+    <a href="learn.html">Learn about signals</a>
+    <a href="https://developer.android.com/tools/adb">ADB guide ↗</a>
+    <a href="https://github.com/ohmydevops/adb-signal-monitor">GitHub ↗</a>
+  </nav>
+</footer></html>
