@@ -3,21 +3,42 @@ package dev.ohmydevops.signalmonitor
 import android.app.*
 import android.content.*
 import android.os.Build
+import android.os.SystemClock
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
 data class Snapshot(val time:Long, val sims:List<Reading>, val error:String?=null)
 
+internal class SamplingClock {
+    private var nextSave = 0L
+
+    fun saveDue(now:Long):Boolean {
+        if(now < nextSave) return false
+        nextSave = now + 5000L
+        return true
+    }
+
+    fun nextRead(start:Long, live:Boolean):Long =
+        if(live) minOf(start + 1000L, nextSave) else nextSave
+}
+
 object Monitor {
+    private val live=MutableStateFlow(false)
+    private var dashboard=true
+    private val clock=SamplingClock()
+    private val worker=Dispatchers.IO.limitedParallelism(1)
     val samples=MutableStateFlow<List<Snapshot>>(emptyList())
     val recording=MutableStateFlow(false)
     private var visible=false
     private var job:Job?=null
     lateinit var db:Archive
-    fun update(c:Context,screen:Boolean?=null,background:Boolean?=null) {
+    fun update(c:Context,screen:Boolean?=null,background:Boolean?=null,overview:Boolean?=null) {
         val app=c.applicationContext
         if(!::db.isInitialized) db=Archive(app)
         screen?.let { visible=it }
+        overview?.let { dashboard=it }
+        live.value=visible && dashboard
         background?.let { recording.value=it }
         if(!visible && !recording.value) {
             job?.cancel()
@@ -25,15 +46,20 @@ object Monitor {
             return
         }
         if(job?.isActive==true) return
-        job=CoroutineScope(Dispatchers.IO).launch {
-            var ticks=0
+        job=CoroutineScope(worker).launch {
+            var pruneAt=0L
             while(isActive) {
+                val start=SystemClock.elapsedRealtime()
+                val save=clock.saveDue(start)
                 val now=System.currentTimeMillis()
                 val point=try {
-                    if(ticks++%720==0) db.prune(app.getSharedPreferences("prefs",0).getInt("days",30))
+                    if(start>=pruneAt) {
+                        db.prune(app.getSharedPreferences("prefs",0).getInt("days",30))
+                        pruneAt=start+3600000L
+                    }
                     val sims=radios(app)
                     ensureActive()
-                    sims.forEach { db.save(now,it.slot,it.json()) }
+                    if(save) sims.forEach { db.save(now,it.slot,it.json()) }
                     Snapshot(now,sims,if(sims.isEmpty()) "No active SIM detected" else null)
                 } catch(e:SecurityException) {
                     Snapshot(now,emptyList(),"Phone permission required")
@@ -41,8 +67,13 @@ object Monitor {
                     ensureActive()
                     Snapshot(now,emptyList(),"Could not read or save signal data")
                 }
-                samples.value=(samples.value.filter { now-it.time in 0..60000 }+point).takeLast(15)
-                delay(5000)
+                samples.value=(samples.value.filter { now-it.time in 0..60000 }+point).takeLast(61)
+                // Recalculate immediately when returning from background or switching tabs.
+                while(isActive) {
+                    val fast=live.value
+                    val wait=clock.nextRead(start,fast)-SystemClock.elapsedRealtime()
+                    if(wait<=0 || withTimeoutOrNull(wait) { live.first { it!=fast } }==null) break
+                }
             }
         }
     }

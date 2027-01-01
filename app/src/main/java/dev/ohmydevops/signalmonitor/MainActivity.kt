@@ -68,6 +68,7 @@ class MainActivity:ComponentActivity() {
     val last=points.lastOrNull()
     val tabs=listOf("Overview","Details","History","Speed test","Settings","Learn")
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(tab) { Monitor.update(c,overview=tab==0) }
     val permission=rememberLauncherForActivityResult(RequestPermission()) {}
     val drawer=rememberDrawerState(DrawerValue.Closed)
     val scope=rememberCoroutineScope()
@@ -195,7 +196,7 @@ class MainActivity:ComponentActivity() {
             }
             Line("$floor dBm","Last 60 seconds")
         } else Text("Waiting for LTE or NR readings",color=muted)
-        Text("Updated "+clock(last.time),color=muted,fontSize=12.sp)
+        Text("1s refresh · Updated "+clock(last.time),color=muted,fontSize=12.sp)
     }
 }
 

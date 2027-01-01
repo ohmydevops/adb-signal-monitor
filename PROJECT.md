@@ -1,6 +1,6 @@
 # Signal Monitor
 
-Desktop ADB dashboard and standalone Android app. Preserve desktop URLs, browser storage and probe identity. First independent Android release, dev.ohmydevops.signalmonitor, API 26+, English. Check a denied permission and a successful signal reading. Record while visible or during optional user-started foreground service monitoring. Keep SQLite v1 compatible on upgrade. Never infer coverage from missing readings.
+Desktop ADB dashboard and standalone Android app. Preserve desktop URLs, browser storage and probe identity. First independent Android release, dev.ohmydevops.signalmonitor, API 26+, English. Check a denied permission and a successful signal reading. Record while visible or during optional user-started foreground service monitoring. Refresh Overview every second and persist every five seconds. Keep SQLite v1 compatible on upgrade. Never infer coverage from missing readings.
 
 ## Design system
 
