@@ -1,5 +1,5 @@
 """Local dual-SIM monitor. Only selected numeric radio measurements leave ADB."""
-import json, os, re, shutil, sqlite3, subprocess, sys, threading, time, webbrowser
+import uuid, json, os, re, shutil, sqlite3, subprocess, sys, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parent
 ADB = os.getenv("ADB") or shutil.which("adb") or str(Path.home()/"Library/Android/sdk/platform-tools/adb")
 DB = ROOT/"buffer.sqlite"
 HOSTS = {"localhost:8765", "127.0.0.1:8765"}
-state = None
+state = {"error":"Checking phone…"}
 lock = threading.Lock()
 QUERY = """getprop gsm.sim.operator.numeric
 getprop gsm.network.type
@@ -20,7 +20,7 @@ cmd wifi status | grep WifiInfo | grep -oE 'RSSI: -?[0-9]+'
 
 def shell(command, timeout=7):
     return subprocess.check_output([ADB, "shell", command], text=True,
-                                   stderr=subprocess.DEVNULL, timeout=timeout).strip()
+                                   stderr=subprocess.PIPE, timeout=timeout).strip()
 
 def field(body, pattern, default=None):
     match = re.search(pattern, body)
@@ -32,6 +32,8 @@ def number(body, key, low=-150, high=150):
 
 def read():
     codes, nets, model, body = shell(QUERY).split("\n", 3)
+    if "permission denial" in body.lower():
+        raise PermissionError("Android permission denied")
     slots = re.split(r"Phone Id=(\d+)", body)
     phones = dict(zip(slots[1::2], slots[2::2]))
     if not phones:
@@ -71,6 +73,26 @@ def aggregate(rows, sample):
             a = row["stats"].setdefault(str(j),[0,0,v,v])
             a[:] = [a[0]+v,a[1]+1,min(a[2],v),max(a[3],v)]
 
+def diagnose(exc):
+    err = str(getattr(exc, "stderr", "")).lower()
+    if "unauthorized" in err:
+        return "Authorization required. Unlock the phone and allow USB debugging or pair over Wi-Fi."
+    if "more than one" in err:
+        return "Multiple ADB devices. Keep one connection or set ANDROID_SERIAL."
+    if "offline" in err:
+        return "Phone offline. Reconnect the cable or wireless debugging."
+    if "no devices" in err or "not found" in err and "device" in err:
+        return "Phone disconnected. Check Wi-Fi or the USB cable."
+    if isinstance(exc, FileNotFoundError):
+        return "ADB not found. Check the Platform Tools installation."
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return "Phone not responding. Check the ADB connection."
+    if "run-as" in err:
+        return "Probe unavailable. Install the matching debug APK on the phone."
+    if isinstance(exc, PermissionError) or "permission" in err or "denied" in err or "securityexception" in err:
+        return "Access denied by Android. Check debugging permissions."
+    return "Phone data unavailable. Check ADB and Android radio permissions."
+
 def poll():
     global state
     rows = {}
@@ -82,8 +104,8 @@ def poll():
             try:
                 state = read()
                 aggregate(rows,state)
-            except (OSError,ValueError,subprocess.SubprocessError):
-                state = None
+            except (OSError,ValueError,subprocess.SubprocessError) as exc:
+                state = {"error":diagnose(exc)}
             now = time.time()
             if now-saved >= 10:
                 with db:
@@ -98,12 +120,29 @@ def poll():
 def speed(slot):
     pkg="local.signalmonitor.probe"
     shell(f"run-as {pkg} rm -f files/result")
-    shell(f"am start-foreground-service -n {pkg}/.Probe --ei slot {slot} --ez measure true")
+    job=uuid.uuid4().hex
+    started=shell(f"am start-foreground-service -n {pkg}/.Probe --ei slot {slot} --ez measure true --es job {job}")
+    if "error" in started.lower() or "exception" in started.lower():
+        return {"error":"Android could not start the probe. Check app permissions."}
     for _ in range(65):
         time.sleep(1)
-        result=shell(f"run-as {pkg} cat files/result 2>/dev/null || true")
+        result=shell(f"run-as {pkg} sh -c 'if [ -f files/result ]; then cat files/result; fi'")
+        if not result.startswith(job+" "):
+            continue
+        result=result[len(job)+1:]
         if result.startswith("Error"):
-            return {"error":result[:180]}
+            for key, hint in [
+                ("EPERM","Android blocked the direct route. Check VPN policy or choose Phone default."),
+                ("SecurityException","Android denied the probe access to this network."),
+                ("Missing SIM","No subscription found in this SIM slot."),
+                ("Route unverified","Android could not verify the SIM route. No speed reported."),
+                ("Selected network unavailable","Enable Wi-Fi on the phone." if slot==-1 else "Enable mobile data and select this SIM for data on the phone."),
+                ("UnknownHost","Could not reach Cloudflare. Check DNS and internet access."),
+                ("Timeout","Network timeout. Check the selected connection."),
+                ("Offline","No active internet connection on the phone.")]:
+                if key in result:
+                    return {"error":hint}
+            return {"error":"The phone could not complete the Cloudflare transfer."}
         if re.fullmatch(r"\d+ \d+ \d+",result):
             latency,down,up=map(int,result.split())
             return dict(t=time.time(),slot=slot,latency=latency,down=round(32000/down,2),up=round(8000/up,2))
@@ -129,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path=="/":
             return self.reply((ROOT/"index.html").read_bytes())
         if url.path=="/live":
-            return self.reply(state)
+            return self.reply(state if url.query=="status" or "error" not in state else None)
         if url.path=="/sync" and re.fullmatch(r"[0-9]{1,12}(?:\.[0-9]{1,12})?",url.query):
             with sqlite3.connect(DB) as db:
                 result=db.execute("SELECT updated,data FROM radio WHERE updated>? ORDER BY updated",
@@ -145,8 +184,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({"error":"Another test is running."})
         try:
             self.reply(speed(int(self.path.split("/")[-1])))
-        except (OSError,subprocess.SubprocessError):
-            self.reply({"error":"Check ADB and the companion installation."})
+        except (OSError,subprocess.SubprocessError) as exc:
+            self.reply({"error":diagnose(exc)})
         finally:
             lock.release()
     def log_message(self,*args):

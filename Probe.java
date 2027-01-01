@@ -16,7 +16,7 @@ public class Probe extends android.app.Service {
       String output;
       try {output=runTest(intent);}
       catch(Exception e){output="Error: "+e.toString();}
-      try(FileOutputStream f=openFileOutput("result",MODE_PRIVATE)){f.write(output.getBytes());}
+      try(FileOutputStream f=openFileOutput("result",MODE_PRIVATE)){f.write((intent.getStringExtra("job")+" "+output).getBytes());}
       catch(Exception ignored){}
       stopSelf(id);
     }).start();

@@ -26,3 +26,18 @@ Demo
         sample["t"]=120
         monitor.aggregate(rows,sample)
         self.assertEqual(len(rows),4)
+
+class ConnectionTest(unittest.TestCase):
+    def test_access_errors(self):
+        for err,expected in [('device unauthorized','Authorization'),('no devices/emulators found','Phone disconnected'),('device offline','Phone offline'),('run-as: unknown package','Probe unavailable')]:
+            exc=monitor.subprocess.CalledProcessError(1,'adb',stderr=err)
+            self.assertTrue(monitor.diagnose(exc).startswith(expected))
+
+    @patch('monitor.time.sleep')
+    @patch('monitor.uuid.uuid4')
+    @patch('monitor.shell')
+    def test_skip_previous_measurement(self,shell,job,sleep):
+        job.return_value.hex='current'
+        shell.side_effect=['','','previous 5 10 20','current 120 2000 1000']
+        result=monitor.speed(-2)
+        self.assertEqual((result['down'],result['up'],result['latency']),(16,8,120))
