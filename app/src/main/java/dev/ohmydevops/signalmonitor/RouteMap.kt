@@ -227,8 +227,9 @@ private fun DrawScope.signalPoint(pos:Offset,marker:MapPin,radius:Float,
         val mid=if(single!=null) pos else pos+Offset(radius*(if(left) -.46f else .46f),0f)
         val lost=side.pin==Pin.LOST || side.pin==Pin.EMERGENCY
         if(labels!=null) {
-            val text=if(lost) "×" else if(single!=null) "S$single" else if(left) "S1" else "S2"
+            val text=if(single!=null) "S$single" else if(left) "S1" else "S2"
             drawContext.canvas.nativeCanvas.drawText(text,mid.x,mid.y-(labels.ascent()+labels.descent())/2,labels)
+            if(lost) drawContext.canvas.nativeCanvas.drawText("×",mid.x,mid.y+11.dp.toPx(),labels)
         } else if(lost) {
             val d=radius*.22f
             for(dy in listOf(-d,d)) drawLine(outline,mid-Offset(d,dy),mid+Offset(d,dy),1.1.dp.toPx())
@@ -258,20 +259,23 @@ private fun DrawScope.signalPoint(pos:Offset,marker:MapPin,radius:Float,
     }
 }
 
-private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean,zoom:Double) {
-    val delta=to-from
-    val length=delta.getDistance()
-    val blue=Color(0xff4381d7)
-    drawLine(blue.copy(alpha=.72f),from,to,2.dp.toPx())
-    // A chevron needs enough space to clear the two point markers.
-    if(zoom<15.0 || length<22.dp.toPx()) return
-    val unit=delta/length
-    val side=Offset(-unit.y,unit.x)*3.dp.toPx()
-    val tip=(from+to)*.5f+unit*2.dp.toPx()
-    val base=tip-unit*4.dp.toPx()
-    val color=if(streets) Color(0xff173558) else Color(0xffc4dfff)
-    drawLine(color.copy(alpha=.46f),base+side,tip,1.5.dp.toPx(),StrokeCap.Round)
-    drawLine(color.copy(alpha=.46f),base-side,tip,1.5.dp.toPx(),StrokeCap.Round)
+private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean) {
+    if(from==to) return
+    val edge=if(streets) Color.White else Color(0xff07152c)
+    drawLine(edge.copy(alpha=.9f),from,to,5.dp.toPx(),StrokeCap.Round)
+    drawLine(if(streets) Color(0xff1855ba) else Color(0xff69afff),from,to,3.dp.toPx(),StrokeCap.Round)
+}
+
+private fun DrawScope.directionArrow(center:Offset,unit:Offset) {
+    val side=Offset(-unit.y,unit.x)*4.dp.toPx()
+    val tip=center+unit*3.dp.toPx()
+    val base=center-unit*3.dp.toPx()
+    fun chevron(color:Color,width:Float) {
+        drawLine(color,base+side,tip,width,StrokeCap.Round)
+        drawLine(color,base-side,tip,width,StrokeCap.Round)
+    }
+    chevron(Color.White,4.5.dp.toPx())
+    chevron(Color(0xff082e73),2.5.dp.toPx())
 }
 
 @Composable internal fun RouteMap(rows:Groups,bucket:Long,live:Boolean,following:Boolean,
@@ -368,23 +372,51 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean,zoom:Do
                     drawLine(muted.copy(alpha=.18f),Offset(0f,y),Offset(size.width,y))
                 }
                 fun at(i:Int)=Offset(positions[i].x*size.width,positions[i].y*size.height)
-                for(i in points.indices) {
-                    if(i>0) {
-                        val sample=rows[i].second.first()
-                        val linked=if(bucket>0) sample.optBoolean("linkedToPrevious")
-                            else !sample.optBoolean("breakBefore") &&
-                                connected(rows[i-1].first,rows[i].first,sample.optInt("intervalSeconds",5))
-                        if(linked) routeSegment(at(i-1),at(i),streets,camera.level)
-                    }
-                }
                 val detailed=camera.level>=15.5
+                val markers=BooleanArray(points.size) { true }
+                val arrows=mutableListOf<Pair<Offset,Offset>>()
+                val spacing=when { camera.level>=17 -> 54.dp; detailed -> 34.dp; else -> 26.dp }.toPx()
+                var anchor=0
+                for(i in 1..points.lastIndex) {
+                    val sample=rows[i].second.first()
+                    val linked=rows[i].first>rows[i-1].first && if(bucket>0) sample.optBoolean("linkedToPrevious")
+                        else !sample.optBoolean("breakBefore") &&
+                            connected(rows[i-1].first,rows[i].first,sample.optInt("intervalSeconds",5))
+                    if(!linked) {
+                        markers[i-1]=true
+                        anchor=i
+                        continue
+                    }
+                    routeSegment(at(i-1),at(i),streets)
+                    // Keep every bend in the line, even when adjacent dots overlap.
+                    val distance=(at(i)-at(anchor)).getDistance()
+                    if(distance<spacing && i!=index && i!=points.lastIndex &&
+                        !pins[i].first.changed && !pins[i].second.changed) {
+                        markers[i]=false
+                        continue
+                    }
+                    if(camera.level>=9 && distance>=spacing-4.dp.toPx()) {
+                        // Follow the tangent of the actual segment at half the path length.
+                        var half=0f
+                        for(j in anchor+1..i) half+=(at(j)-at(j-1)).getDistance()*.5f
+                        for(j in anchor+1..i) {
+                            val delta=at(j)-at(j-1)
+                            val length=delta.getDistance()
+                            if(length>0f && half<=length) {
+                                val unit=delta/length
+                                arrows.add((at(j-1)+unit*half) to unit)
+                                break
+                            }
+                            half-=length
+                        }
+                    }
+                    anchor=i
+                }
                 fun point(i:Int,selectedPoint:Boolean) {
                     val pos=at(i)
                     if(pos.x !in -100f..(size.width+100f) || pos.y !in -100f..(size.height+100f)) return
-                    val room=42.dp.toPx()
                     val showLabel=camera.level>=17 && (selectedPoint ||
-                        ((i==0 || (pos-at(i-1)).getDistance()>room) &&
-                         (i==points.lastIndex || (pos-at(i+1)).getDistance()>room)))
+                        (pos-at(index)).getDistance()>42.dp.toPx())
                     val radius=when {
                         !detailed && !live -> if(selectedPoint) 8.dp else 4.dp
                         !detailed -> if(selectedPoint) 5.dp else 3.dp
@@ -395,7 +427,8 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean,zoom:Do
                     signalPoint(pos,pins[i],radius,detailed || !live,if(showLabel) labelPaint else null)
                 }
                 if(!transient) {
-                    for(i in points.indices) if(i!=index) point(i,false)
+                    for(i in points.indices) if(i!=index && markers[i]) point(i,false)
+                    for((mid,direction) in arrows) directionArrow(mid,direction)
                     point(index,true)
                 }
                 if(tracking!=null) {
@@ -432,15 +465,27 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean,zoom:Do
                 Text("© OpenStreetMap contributors",Modifier.padding(5.dp),fontSize=11.sp)
             }
         }
-        if(!transient) Row(Modifier.fillMaxWidth().background(Color(0xff12223a))
-            .clickable {layers=true}.horizontalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=8.dp),
-            horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
+        if(!transient) Column(Modifier.fillMaxWidth().background(Color(0xff12223a))
+            .clickable {layers=true}.padding(horizontal=14.dp,vertical=7.dp),
+            verticalArrangement=Arrangement.spacedBy(5.dp)) {
             val single=pins[index].singleSlot
-            Text(if(single==null) "S1 │ S2" else "S$single",Modifier.background(outline,RoundedCornerShape(12.dp))
-                .semantics { contentDescription=if(single==null) "Left half SIM 1, right half SIM 2" else "SIM $single" }
-                .padding(horizontal=8.dp,vertical=5.dp),color=Color.White,fontSize=12.sp)
-            for(pin in listOf(Pin.GOOD,Pin.FAIR,Pin.POOR,Pin.UNKNOWN)) {
-                Text("● "+pin.title,color=pin.color,fontSize=12.sp)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                for(slot in single?.let { listOf(it) } ?: listOf(1,2)) {
+                    val carrier=items.singleOrNull { it.optInt("slot")==slot }
+                        ?.optString("carrier")?.trim()?.takeUnless { it.isEmpty() || it=="null" } ?: "Unknown"
+                    Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        Text("S$slot",Modifier.background(outline,RoundedCornerShape(6.dp))
+                            .padding(horizontal=6.dp,vertical=2.dp),color=ink(slot),fontSize=12.sp)
+                        Text(carrier,color=Color.White,fontSize=13.sp)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+                for(pin in listOf(Pin.GOOD,Pin.FAIR,Pin.POOR,Pin.UNKNOWN)) {
+                    Text("● "+pin.title,color=pin.color,fontSize=12.sp)
+                }
             }
         }
         fun select(i:Int) {
