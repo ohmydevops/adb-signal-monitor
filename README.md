@@ -5,14 +5,14 @@ Track signal quality, device health and internet speed. Choose one version. Each
 | Version | How it works | Get started |
 | --- | --- | --- |
 | **Native Android** | Install on your phone. No computer or ADB needed. Optional background recording. | [Get the APK](https://github.com/ohmydevops/adb-signal-monitor/releases/latest) · [Android guide](guides/android.md) |
-| **Desktop** | Connect your phone via ADB over USB or Wi-Fi. Open the dashboard on Windows, macOS or Linux. | [Download ZIP](https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip) · [Desktop guide](guides/setup.md) |
+| **Desktop** | Connect one or more phones via ADB over USB or Wi-Fi. See all signals together and keep each phone’s history separate on Windows, macOS or Linux. | [Download ZIP](https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip) · [Desktop guide](guides/setup.md) |
 
 [Website](https://ohmydevops.github.io/adb-signal-monitor/) · [Illustrated signal guide](https://ohmydevops.github.io/adb-signal-monitor/learn.html)
 
 > [!WARNING]
 > **Desktop only** — ADB lets an authorized computer run commands on your phone. Only authorize a computer you trust. Keep pairing codes private and never give an untrusted AI agent access. Turn off USB debugging and Wireless debugging when finished.
 
-<a href="docs/irancell-hamrah-aval.png"><img src="docs/irancell-hamrah-aval.png" width="440" alt="Signal Monitor preview with sample Irancell and Hamrah Aval readings"></a>
+<a href="docs/all-phones.png"><img src="docs/all-phones.png" width="650" alt="Signal Monitor preview with sample Irancell and Hamrah Aval readings"></a>
 
 ### Desktop setup with a trusted local agent
 

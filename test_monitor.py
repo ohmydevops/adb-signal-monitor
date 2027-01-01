@@ -66,11 +66,10 @@ class RegistrationTest(unittest.TestCase):
             self.assertEqual(monitor.registration(other),dict(registered=None,nr=None))
 
 class RetryTest(unittest.TestCase):
-    @patch('monitor.target','test-usb')
     @patch('monitor.read')
     @patch.object(monitor.Recovery,'reconnect')
     def test_three_attempts_then_passive_recovery(self,reconnect,read):
-        recovery=monitor.Recovery()
+        recovery=monitor.Recovery(target='test-usb')
         read.side_effect=[OSError() for _ in range(5)]+[{'t':1},OSError()]
         samples=[recovery.sample([]) for _ in range(7)]
         self.assertEqual([s['attempt'] for s in samples[:5]],[0,1,2,3,3])
@@ -79,11 +78,56 @@ class RetryTest(unittest.TestCase):
         self.assertNotEqual(samples[4]['incident'],samples[-1]['incident'])
         self.assertEqual(samples[-1]['attempt'],0)
 
-    @patch('monitor.target','demo._adb-tls-connect._tcp')
     @patch('monitor.adb')
     def test_only_remembered_wifi(self,adb):
-        recovery=monitor.Recovery()
-        recovery.alias='demo'
+        recovery=monitor.Recovery(target='test-usb')
+        recovery.target='demo._adb-tls-connect._tcp'; recovery.alias='demo'
         adb.side_effect=['List of devices attached','other _adb-tls-connect._tcp 192.0.2.1:1234\ndemo _adb-tls-connect._tcp 192.0.2.2:5678','connected to 192.0.2.2:5678']
         recovery.reconnect()
         adb.assert_called_with('connect','192.0.2.2:5678',timeout=5)
+
+class FleetTest(unittest.TestCase):
+    def setUp(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        temp=TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        overrides=patch.multiple(monitor,ROOT=Path(temp.name),phones={},connected=[],pending=[])
+        overrides.start()
+        self.addCleanup(overrides.stop)
+
+    @patch("monitor.threading.Thread")
+    @patch("monitor.adb")
+    def test_discovery_and_transport_change(self,adb,thread):
+        devices=['wifi:123 device transport_id:1','usb device transport_id:2',
+                 'other device transport_id:3','locked unauthorized transport_id:4']
+        def simulate(*args,**kwargs):
+            if args[0]=='devices':
+                return 'List of devices attached\n'+'\n'.join(devices)
+            return ('first' if args[1] in ('1','2') else 'second')+'\n0123456789abcdef'
+        adb.side_effect=simulate
+        monitor.discover_once()
+        self.assertEqual(len(monitor.connected),2)
+        self.assertEqual(len(monitor.pending),1)
+        first=monitor.phones[monitor.identity('first')]
+        self.assertEqual(first.transport,'2')
+        devices.pop(1)
+        monitor.discover_once()
+        self.assertEqual(first.transport,'1')
+        self.assertEqual(len(monitor.phones),2)
+
+    def test_clear_and_identity(self):
+        import sqlite3
+        a,b=[monitor.Recovery(monitor.identity(name)) for name in ('alpha','beta')]
+        for device in (a,b):
+            with sqlite3.connect(device.path) as db:
+                db.execute("INSERT INTO radio VALUES('a',1,1,'{}')")
+        monitor.clear_buffer(a)
+        for device,count in ((a,0),(b,1)):
+            with sqlite3.connect(device.path) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM radio").fetchone()[0],count)
+        with patch.object(a,'run',return_value='beta\n0123456789abcdef\nwrong'):
+            with self.assertRaises(PermissionError):
+                a.verified('read')
+        with self.assertRaises(ValueError):
+            monitor.identity('unknown\nnull')

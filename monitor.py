@@ -1,5 +1,5 @@
 """Local dual-SIM monitor. Live radio and device readings, with radio-only history."""
-import uuid, json, os, re, shutil, sqlite3, subprocess, sys, threading, time, webbrowser
+import hashlib, uuid, json, os, re, shutil, sqlite3, subprocess, sys, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -21,8 +21,7 @@ ASSETS = {"/manifest.webmanifest":"application/manifest+json", "/sw.js":"text/ja
           "/icon-192.png":"image/png", "/icon-512.png":"image/png"}
 DB = ROOT/"buffer.sqlite"
 HOSTS = {"localhost:8765", "127.0.0.1:8765"}
-state = {"error":"Checking phone…"}
-lock = threading.Lock()
+
 QUERY = """getprop gsm.sim.operator.numeric
 getprop gsm.network.type
 getprop ro.product.model
@@ -37,9 +36,7 @@ cmd wifi status | grep WifiInfo | grep -oE 'RSSI: -?[0-9]+'
 """
 
 # Transport identifiers stay in memory and never enter the radio archive.
-retry_requested = threading.Event()
-choose_device = threading.Event()
-target = None
+
 FAILURES = (OSError, ValueError, subprocess.SubprocessError)
 
 def adb(*args, timeout=4):
@@ -48,35 +45,63 @@ def adb(*args, timeout=4):
                                    timeout=timeout).strip()
 
 def shell(command, timeout=7):
-    selected = target
-    return adb(*(["-s", selected] if selected else []), "shell", command, timeout=timeout)
+    return adb("shell",command,timeout=timeout)
+
+IDENTIFY = "getprop ro.serialno; settings get secure android_id"
+
+def identity(raw):
+    serial, _, android_id = raw.partition("\n")
+    value = serial.strip()
+    if value.lower() in ("", "unknown", "null", "0123456789abcdef", "0000000000000000") or value.startswith("EMULATOR"):
+        if not re.fullmatch(r"[a-fA-F0-9]{16}", android_id.strip()):
+            raise ValueError("Missing device identity")
+        value = "android:" + android_id.strip()
+    return hashlib.sha256(value.encode()).hexdigest()[:24]
 
 class Recovery:
     delays = (1, 2, 4)
 
-    def __init__(self):
-        self.attempt = 0
-        self.incident = None
-        self.alias = None
-        self.endpoint = None
+    def __init__(self, key="legacy", target=None):
+        self.key=key
+        self.path=DB if key=="legacy" else ROOT/f"buffer-{key}.sqlite"
+        self.lock=threading.Lock()
+        self.buffer_lock=threading.Lock()
+        self.retry=threading.Event()
+        self.cleared=0
+        self.attempt=0
+        self.incident=None
+        self.alias=self.endpoint=None
+        self.target=target
+        self.transport=None
+        self.name=None
+        self.state={"error":"Checking phone…"}
+        self.worker=None
+        self.series=[]
+        with sqlite3.connect(self.path) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS radio(k TEXT PRIMARY KEY,m INTEGER,updated REAL,data TEXT)")
 
-    def remember(self):
-        global target
-        if target:
+    def attach(self, serial, transport):
+        if (serial, transport)==(self.target,self.transport):
             return
-        try:
-            serial = adb("get-serialno")
-            if not serial or serial == "unknown":
-                return
-            target = serial
-            if "._adb-tls-connect._tcp" in serial:
-                self.alias = serial.split("._adb-tls-connect._tcp")[0]
-            elif re.fullmatch(r"[\w.\-\[\]:]+:\d+",serial):
-                self.endpoint = serial
-            if self.alias or self.endpoint:
-                self.discover()
-        except FAILURES:
-            pass
+        self.target,self.transport=serial,transport
+        self.alias=self.endpoint=None
+        if "._adb-tls-connect._tcp" in serial:
+            self.alias=serial.split("._adb-tls-connect._tcp")[0]
+        elif re.fullmatch(r"[\w.\-\[\]:]+:\d+",serial):
+            self.endpoint=serial
+        self.retry.set()
+
+    def run(self,command,timeout=7):
+        if not self.transport:
+            raise OSError("Disconnected")
+        return adb("-t",self.transport,"shell",command,timeout=timeout)
+
+    def verified(self,command):
+        result=self.run(IDENTIFY+"; "+command)
+        serial,android_id,body=result.split("\n",2)
+        if identity(serial+"\n"+android_id)!=self.key:
+            raise PermissionError("Device changed")
+        return body
 
     def discover(self):
         for line in adb("mdns","services").splitlines():
@@ -89,53 +114,36 @@ class Recovery:
                 break
 
     def reconnect(self):
-        global target
-        if not target:
-            adb("start-server")
-            return
         devices = dict(row.split()[:2] for row in adb("devices").splitlines()[1:] if len(row.split())>=2)
-        if devices.get(target) in ("device","unauthorized"):
+        if devices.get(self.target) in ("device","unauthorized"):
             return
         if self.alias or self.endpoint:
             try:
                 self.discover()
             except FAILURES:
                 pass
-            alias = self.alias+"._adb-tls-connect._tcp" if self.alias else None
-            for serial in (alias,self.endpoint):
-                if serial and devices.get(serial)=="device":
-                    target=serial
-                    return
             if self.endpoint:
-                response=adb("connect",self.endpoint,timeout=5)
-                if response.startswith(("connected to ","already connected to ")):
-                    target=self.endpoint
+                adb("connect",self.endpoint,timeout=5)
                 return
-        if devices.get(target)=="offline":
-            adb("-s",target,"reconnect")
-        # For an unplugged USB cable, the next targeted shell read checks reattachment.
+        if devices.get(self.target)=="offline":
+            adb("-s",self.target,"reconnect")
 
-    def sample(self, previous):
-        global state, target
-        if retry_requested.is_set():
-            retry_requested.clear()
-            if choose_device.is_set():
-                choose_device.clear()
-                target=None
-                self.alias=self.endpoint=None
-                previous.clear()
+    def sample(self,previous):
+        if self.retry.is_set():
+            self.retry.clear()
+            previous.clear()
             self.attempt=0
             self.incident=None
         if self.incident and self.attempt < 3:
             self.attempt+=1
-            state=dict(state,attempt=self.attempt,failed=False)
+            self.state=dict(self.state,attempt=self.attempt,failed=False)
             try:
                 self.reconnect()
             except FAILURES:
                 pass
         try:
-            self.remember()
-            data=read(previous)
+            data=read(previous,self.verified)
+            self.name=data.get("name") or self.name
             self.attempt=0
             self.incident=None
             return data
@@ -144,7 +152,7 @@ class Recovery:
             if not self.incident:
                 self.incident=uuid.uuid4().hex
             return dict(error=diagnose(exc),incident=self.incident,attempt=self.attempt,
-                        failed=self.attempt==3,transport="wifi" if self.alias or self.endpoint else "usb" if target else "unknown")
+                        failed=self.attempt==3,transport="wifi" if self.alias or self.endpoint else "usb")
 
     def delay(self):
         if not self.incident:
@@ -193,8 +201,8 @@ def registration(raw):
             nr="connected"
     return {"registered":rat,"nr":nr}
 
-def read(previous=None):
-    codes, nets, model, body = shell(QUERY).split("\n", 3)
+def read(previous=None,run=None):
+    codes, nets, model, body = (run or shell)(QUERY).split("\n", 3)
     if "permission denial" in body.lower():
         raise PermissionError("Android permission denied")
     slots = re.split(r"Phone Id=(\d+)", body)
@@ -246,7 +254,7 @@ def diagnose(exc):
     if "unauthorized" in err:
         return "Authorization required. Unlock the phone and allow USB debugging or pair over Wi-Fi."
     if "more than one" in err:
-        return "Multiple ADB devices. Keep one connection or set ANDROID_SERIAL."
+        return "Multiple ADB devices. Select a phone in the dashboard."
     if "offline" in err:
         return "Phone offline. Reconnect the cable or wireless debugging."
     if "no devices" in err or "not found" in err and "device" in err:
@@ -261,36 +269,33 @@ def diagnose(exc):
         return "Access denied by Android. Check debugging permissions."
     return "Phone data unavailable. Check ADB and Android radio permissions."
 
-buffer_lock = threading.Lock()
-cleared = 0
-
-def clear_buffer():
-    global cleared
-    with buffer_lock, sqlite3.connect(DB) as db:
+def clear_buffer(phone):
+    with phone.buffer_lock, sqlite3.connect(phone.path) as db:
         db.execute("DELETE FROM radio")
         db.commit()
-        cleared = time.time()
+        phone.cleared = time.time()
         db.execute("VACUUM")
-    return cleared
+    return phone.cleared
 
-def poll():
-    global state
+def poll(phone):
     previous = []
-    recovery = Recovery()
     rows = {}
-    with sqlite3.connect(DB) as db:
+    with sqlite3.connect(phone.path) as db:
         for k,data in db.execute("SELECT k,data FROM radio WHERE m=?", (int(time.time()//60),)):
             rows[k] = json.loads(data)
-        epoch = cleared
+        epoch = phone.cleared
         saved = 0
         while True:
-            state = recovery.sample(previous)
-            if "error" not in state:
-                aggregate(rows,state)
-            with buffer_lock:
-                if epoch != cleared:
+            phone.state = phone.sample(previous)
+            if "error" not in phone.state:
+                aggregate(rows,phone.state)
+                instant=phone.state["t"]
+                phone.series=[point for point in phone.series if 0<=instant-point[0]<=60]+[
+                    [instant,*[sim[2] for sim in phone.state["s"]]]]
+            with phone.buffer_lock:
+                if epoch != phone.cleared:
                     rows.clear()
-                    epoch = cleared
+                    epoch = phone.cleared
                     saved = 0
                 now = time.time()
                 if now-saved >= 10:
@@ -301,18 +306,21 @@ def poll():
                                        (k,r["m"],now,json.dumps(r)))
                     rows = {k:r for k,r in rows.items() if r["m"]==int(now//60)}
                     saved = now
-            retry_requested.wait(recovery.delay())
+            if phone.attempt>=3 and not phone.retry.is_set():
+                return
+            phone.retry.wait(phone.delay())
 
-def speed(slot):
+def speed(slot,run=None):
+    execute=run or shell
     pkg="local.signalmonitor.probe"
-    shell(f"run-as {pkg} rm -f files/result")
+    execute(f"run-as {pkg} rm -f files/result")
     job=uuid.uuid4().hex
-    started=shell(f"am start-foreground-service -n {pkg}/.Probe --ei slot {slot} --ez measure true --es job {job}")
+    started=execute(f"am start-foreground-service -n {pkg}/.Probe --ei slot {slot} --ez measure true --es job {job}")
     if "error" in started.lower() or "exception" in started.lower():
         return {"error":"Android could not start the probe. Check app permissions."}
     for _ in range(65):
         time.sleep(1)
-        result=shell(f"run-as {pkg} sh -c 'if [ -f files/result ]; then cat files/result; fi'")
+        result=execute(f"run-as {pkg} sh -c 'if [ -f files/result ]; then cat files/result; fi'")
         if not result.startswith(job+" "):
             continue
         result=result[len(job)+1:]
@@ -333,6 +341,72 @@ def speed(slot):
             latency,down,up=map(int,result.split())
             return dict(t=time.time(),slot=slot,latency=latency,down=round(32000/down,2),up=round(8000/up,2))
     return {"error":"Test timed out. Check phone connectivity."}
+
+phones={}
+connected=[]
+pending=[]
+fleet_lock=threading.Lock()
+scan_now=threading.Event()
+
+def transports():
+    for line in adb("devices","-l").splitlines()[1:]:
+        parts=line.split()
+        if len(parts)<2:
+            continue
+        tid=field(line,r"transport_id:(\d+)")
+        yield parts[0],parts[1],tid
+
+def discover_once():
+    global pending,connected
+    found={}
+    issues=[]
+    for serial,status,tid in transports():
+        if status!="device" or not tid:
+            issues.append("Authorize on phone" if status=="unauthorized" else "Offline or unsupported ADB")
+            continue
+        try:
+            key=identity(adb("-t",tid,"shell",IDENTIFY,timeout=3))
+        except FAILURES:
+            issues.append("Cannot identify phone")
+            continue
+        if key not in found or ":" in found[key][0] or "._adb-" in found[key][0]:
+            found[key]=(serial,tid)
+    with fleet_lock:
+        pending=issues
+        previous=connected
+        connected=list(found)
+        for key,(serial,tid) in found.items():
+            if key not in phones:
+                phones[key]=Recovery(key)
+            phone=phones[key]
+            if key not in previous:
+                phone.retry.set()
+            phone.attach(serial,tid)
+            if not phone.worker or (not phone.worker.is_alive() and (phone.retry.is_set() or phone.attempt<3)):
+                phone.worker=threading.Thread(target=poll,args=(phone,),daemon=True)
+                phone.worker.start()
+
+def discover_all():
+    global pending
+    while True:
+        try:
+            discover_once()
+        except FAILURES as exc:
+            pending=[diagnose(exc)]
+        scan_now.wait(3)
+        scan_now.clear()
+
+def inventory():
+    with fleet_lock:
+        result=[]
+        for key,phone in phones.items():
+            if key=="legacy":
+                continue
+            live=phone.state
+            online=key in connected and time.time()-live.get("t",0)<5
+            result.append(dict(id=key,name=phone.name,attached=key in connected,
+                online=online,series=phone.series if online else [],battery=live.get("b") if online else None,signals=[[v[0],v[2]] for v in live["s"]] if online else []))
+        return dict(phones=result,pending=pending)
 
 class Handler(BaseHTTPRequestHandler):
     def valid(self):
@@ -355,12 +429,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply((ROOT/url.path[1:]).read_bytes(), ASSETS[url.path])
         if url.path=="/":
             return self.reply((ROOT/"index.html").read_bytes())
+        if url.path=="/devices":
+            return self.reply(inventory())
+        phone=self.selected()
+        if not phone:
+            return self.send_error(404)
         if url.path=="/storage":
-            return self.reply({"bytes":DB.stat().st_size})
+            return self.reply({"bytes":phone.path.stat().st_size})
         if url.path=="/live":
-            return self.reply(state if url.query=="status" or "error" not in state else None)
+            return self.reply(phone.state if url.query=="status" or "error" not in phone.state else None)
         if url.path=="/sync" and re.fullmatch(r"[0-9]{1,12}(?:\.[0-9]{1,12})?",url.query):
-            with sqlite3.connect(DB) as db:
+            with sqlite3.connect(phone.path) as db:
                 result=db.execute("SELECT updated,data FROM radio WHERE updated>? ORDER BY updated",
                                   (float(url.query),)).fetchall()
             return self.reply([[t,json.loads(r)] for t,r in result])
@@ -368,30 +447,49 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.valid() or self.headers.get("Origin")!="http://"+self.headers["Host"] or self.headers.get("X-Probe")!="1":
             return self.send_error(403)
-        if self.path in ("/retry","/switch"):
-            if self.path=="/switch":
-                if not state.get("failed") or lock.locked():
-                    return self.reply({"error":"Wait until the current operation finishes."})
-                choose_device.set()
-            retry_requested.set()
+        phone=self.selected()
+        if not phone:
+            return self.send_error(404)
+        if self.path=="/retry":
+            phone.retry.set()
+            scan_now.set()
+            if phone.target and phone.worker and not phone.worker.is_alive():
+                with fleet_lock:
+                    if not phone.worker.is_alive():
+                        phone.worker=threading.Thread(target=poll,args=(phone,),daemon=True)
+                        phone.worker.start()
             return self.reply({"ok":True})
         if self.path=="/clear" and self.headers.get("X-Confirm")=="delete-history":
-            if not lock.acquire(False):
+            if not phone.lock.acquire(False):
                 return self.reply({"error":"Wait for the speed test to finish."})
             try:
-                return self.reply({"cleared":clear_buffer()})
+                return self.reply({"cleared":clear_buffer(phone)})
             finally:
-                lock.release()
+                phone.lock.release()
         if self.path not in ("/test/-2","/test/-1","/test/0","/test/1"):
             return self.send_error(404)
-        if not lock.acquire(False):
+        if not phone.lock.acquire(False):
             return self.reply({"error":"Another test is running."})
         try:
-            self.reply(speed(int(self.path.split("/")[-1])))
-        except (OSError,subprocess.SubprocessError) as exc:
+            tid=phone.transport
+            if not tid or phone.key not in connected or identity(phone.run(IDENTIFY))!=phone.key:
+                return self.reply({"error":"Phone disconnected."})
+            def run(command):
+                if phone.transport!=tid:
+                    raise OSError("Transport changed")
+                return adb("-t",tid,"shell",command,timeout=7)
+            self.reply(speed(int(self.path.split("/")[-1]),run))
+        except FAILURES as exc:
             self.reply({"error":diagnose(exc)})
         finally:
-            lock.release()
+            phone.lock.release()
+    def selected(self):
+        key=self.headers.get("X-Phone")
+        with fleet_lock:
+            if not key and self.path.startswith("/live") and len(connected)==1:
+                key=connected[0]
+            return phones.get(key)
+
     def log_message(self,*args):
         pass
 
@@ -408,9 +506,14 @@ if __name__=="__main__":
             webbrowser.open("http://127.0.0.1:8765/")
         sys.exit(0)
     print("Signal Monitor is running at http://127.0.0.1:8765/ — keep this window open.".replace("—","-"))
-    with sqlite3.connect(DB) as db:
-        db.execute("CREATE TABLE IF NOT EXISTS radio(k TEXT PRIMARY KEY,m INTEGER,updated REAL,data TEXT)")
-    threading.Thread(target=poll,daemon=True).start()
+    phones["legacy"]=Recovery()
+    phones["legacy"].state={"error":"Previous history · No device identifier"}
+    for path in ROOT.glob("buffer-*.sqlite"):
+        key=path.stem[7:]
+        if re.fullmatch("[a-f0-9]{24}",key):
+            phones[key]=Recovery(key)
+            phones[key].state={"error":"Phone disconnected. Reconnect to resume."}
+    threading.Thread(target=discover_all,daemon=True).start()
     if "--quiet" not in sys.argv:
         webbrowser.open("http://127.0.0.1:8765/")
     server.serve_forever()

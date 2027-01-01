@@ -5,3 +5,5 @@ Desktop ADB dashboard and standalone Android app. Preserve desktop URLs, browser
 ## Design system
 
 Use the desktop overview as reference. MainActivity.kt defines shared dark Material typography, rounded panels, 16 dp gutters and gold/teal series. Keep numbers secondary outside Overview. Unknown readings use a dash.
+
+Desktop discovery groups USB and Wi-Fi by hashed phone identity. Keep legacy history separate. Use synthetic fixtures for multi-device screenshots. Android History pages are grouped by timestamp. Drawer opening is button-only.

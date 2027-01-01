@@ -44,6 +44,30 @@ td,th{padding:11px 10px;border-bottom:1px solid #283549}th{color:#96abc4}
 .scroll{overflow:auto;max-height:320px}#tip{min-height:22px}#storage{display:block;margin-top:12px}
 @media(max-width:850px){main{grid-template-columns:1fr;gap:20px}.grid{grid-template-columns:repeat(2,1fr)}.panel{padding:15px}}
 </style>
+<style>
+#fleet{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:10px;margin:12px 0}
+#fleet button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;background:#101926;text-align:left;padding:13px 16px;border:1px solid #26384c;gap:7px 10px}
+#fleet button[aria-pressed=true]{border-color:#65dfc8;background:#10232d}
+#fleet b{font-size:15px;color:#eff7ff;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#fleet span{color:#68e0bd;font-size:12px}#fleet small{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;font-size:13px;overflow-wrap:anywhere}
+.groupView #notice{display:none!important}
+#fleet .waiting{color:#ffc16c}
+#fleet button{position:relative;padding-left:78px;min-height:128px}
+#fleet .mini{position:absolute;left:13px;top:50%;transform:translateY(-50%);height:98px;width:49px;border-radius:9px;border:2px solid #8795a7;box-shadow:inset 0 0 0 2px #06090d,0 5px 9px #0005;background:radial-gradient(ellipse at 126% 34%,#0c1b31 42%,var(--accent) 43%,transparent 53%),linear-gradient(145deg,#172842,var(--accent) 68%,#071223 69%);color:white;font:600 11px/1 system-ui;display:grid;place-items:center}
+.mini:before{content:"";position:absolute;top:5px;background:#03080a;width:5px;height:5px;border-radius:50%}
+.mini:after{content:"";position:absolute;bottom:6px;background:#fff;width:16px;height:2px;border-radius:2px}
+#combined{display:block;padding:22px;background:#101926;border:1px solid #26384c;border-radius:18px;margin:20px 0}
+#combined canvas{height:clamp(210px,32vh,380px);width:100%}
+#combined .row{flex-wrap:wrap}
+#allToggle{margin-left:auto;font-size:13px;padding:6px 12px}
+#fleet small span{white-space:nowrap}
+@media(max-width:450px){#combined{padding:12px}#allToggle{margin:0}}
+
+#archiveBar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:#afbed0;font-size:13px}
+#archiveBar select{font-size:13px;max-width:100%;padding:6px 10px}
+</style>
+<div id="fleet" aria-label="Connected phones"></div>
+<div id="archiveBar"><span id="activePhone">Looking for phones…</span><select id="archives" aria-label="Phone and history"></select><button id=allToggle hidden>All phones</button></div>
 <nav aria-label="Monitor">
 <a href="#cards">Overview</a><a href="#details">Details</a><a href="#history">History</a><a href="#speed">Speed test</a><a href="#settings">Settings</a><a href="#connect">Connect</a><a href="#learn">Learn</a></nav>
 <aside id="adbSafety" role="note" aria-labelledby="safetyTitle" hidden>
@@ -65,6 +89,9 @@ td,th{padding:11px 10px;border-bottom:1px solid #283549}th{color:#96abc4}
 })()
 </script>
 
+<section id="combined" hidden><div class="row"><h3>All phones</h3><small>LTE · RSRP (dBm) · Last 60 seconds</small></div>
+<canvas id=allTrend aria-label="One signal trace per connected phone and SIM"></canvas>
+<small id=allTip>Colors match the SIM readings above. Select a phone for details.</small></section>
 <main aria-busy=true><article id=overview>
 <div class="row heading"><h3>Signal strength</h3><small>LTE · RSRP</small></div>
 <div id=cards></div>
@@ -100,13 +127,13 @@ canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Aria
 <details><summary>Previous results</summary><div class=scroll><table><thead><tr><th>Time</th><th>Route</th><th>Down Mbps</th><th>Up Mbps</th><th>HTTPS ms</th></tr></thead><tbody id=tests></tbody></table></div></details></article>
 <article class=panel id=settings>
 <div class=row><h3>History &amp; storage</h3><small id=current></small></div>
-<div class=usage aria-busy=true><div>Browser archive<strong id=browserSize>—</strong></div><div>Local buffer<strong id=localSize>—</strong></div><div>History<strong id=minutes>—</strong></div></div>
+<div class=usage aria-busy=true><div>Browser · all phones<strong id=browserSize>—</strong></div><div>Local buffer<strong id=localSize>—</strong></div><div>History<strong id=minutes>—</strong></div></div>
 <div class="row manage"><label for=keep>Keep history for</label><div class=controls><select id=keep><option value=7>7 days</option><option value=30>30 days (default)</option><option value=90>90 days</option><option value=365>365 days</option><option value="">Custom</option></select>
 <label id=custom hidden><input id=days aria-label="Custom days" type=number min=1 max=365 required value=30> days</label>
 <button id=save class=primary disabled>Save</button></div>
 </div>
 <small id=feedback role=status>Older records are deleted automatically.</small>
-<div class="row manage"><button id=exportAll class=primary>Export all · JSON</button><button id=wipe>Clear all history</button></div>
+<div class="row manage"><button id=exportAll class=primary>Export selected · JSON</button><button id=wipe>Clear selected history</button></div>
 <small id=actionMsg role=status>Includes signal history and speed tests.</small>
 <details><summary>Storage details</summary><small id=storage></small>
 <p>Browser size estimates IndexedDB usage for this site. The local file buffers 24 hours. Open the dashboard daily. Clearing history affects this browser and the local buffer, not other browser profiles or exported files.</p>
@@ -223,7 +250,7 @@ background:linear-gradient(105deg,#203049 30%,#354865 50%,#203049 70%) 0 0/240% 
 <li>If the phone is missing, try another cable or USB port. On Windows, check the manufacturer's USB driver.</li>
 </ol>
 <h4>Check the connection</h4><code>adb devices</code>
-<p>Look for one entry marked “device”. For “unauthorized”, unlock the phone and approve the prompt. For “offline”, reconnect. If listed twice, disconnect one route. The top badge turns green when readings arrive.</p>
+<p>Each authorized phone should show “device”. For “unauthorized”, unlock the phone and approve the prompt. For “offline”, reconnect. USB and Wi-Fi connections to the same identified phone share a card. The top badge turns green when readings arrive.</p>
 </article>
 <style>
 html{scroll-padding-top:220px}header{position:sticky;top:0;z-index:5;background:#090e16;padding:13px 0;flex-wrap:wrap}
@@ -293,6 +320,151 @@ h2{font-size:clamp(16px,1.6vw,21px);margin-bottom:5px;letter-spacing:-.4px}
 @media(max-width:520px){.carrier+ .carrier{padding-left:8%}#cards{gap:6px}.carrier small{font-size:11px}h2{font-size:15px}h2 i{display:none}#status{font-size:11px;padding:7px 10px}h1{font-size:19px}nav{gap:8px;justify-content:space-between;flex-wrap:wrap}nav a{font-size:12px}.bottom>*{font-size:12px}}
 </style>
 <script>
+const requested=new URLSearchParams(location.search).get('phone')
+const phoneId=/^[a-f0-9]{24}$/.test(requested||'')?requested:'legacy'
+const legacy=phoneId==='legacy'
+const pref=(key,id=phoneId)=>id==='legacy'?key:key+':'+id
+const archiveName=id=>id==='legacy'?'radio-history':'radio-history-'+id
+function phoneFetch(url,options={},id=phoneId){
+ return fetch(url,{...options,headers:{...options.headers,'X-Phone':id}})
+}
+const palette=['#ffcc42','#42d9da','#b499ff','#ff937a','#7de5a2','#79adff']
+function colorFor(index,slot){
+ const n=index*2+slot
+ return palette[n]||'hsl('+Math.round(n*137.508%360)+' 76% 70%)'
+}
+let together=new URLSearchParams(location.search).get('view')!=='single'
+function fleetMode(){
+ const count=knownPhones.filter(p=>p.attached).length
+ const home=!location.hash||location.hash==='#cards'
+ const all=home&&count>1&&together
+ document.body.classList.toggle('groupView',all)
+ for(const card of el('fleet').querySelectorAll('button'))card.setAttribute('aria-pressed',!all&&card.dataset.phone===phoneId?'true':'false')
+ el('activePhone').textContent=count+' connected'+(all?' · Select a phone to inspect it':' · Viewing')
+ el('archives').hidden=all
+ el('fleet').hidden=count===1&&!pendingMessage&&knownPhones.some(p=>p.attached&&p.id===phoneId)
+ if(all){
+   const online=knownPhones.filter(p=>p.online).length
+   el('status').textContent=online===count?'● All phones · LIVE':online+' of '+count+' reporting'
+   el('status').style.color=online===count?'#66ebbc':'#ffb867'
+   if(popup.open)popup.close()
+ }
+ el('combined').hidden=!all
+ el('allToggle').hidden=count<2||all
+ el('allToggle').textContent='All phones'
+ document.querySelector('main').hidden=!home||all
+ if(all)drawFleet()
+}
+function drawFleet(){
+ const canvas=el('allTrend'),w=canvas.clientWidth,h=canvas.clientHeight,z=devicePixelRatio
+ if(!w||!h)return
+ canvas.width=w*z;canvas.height=h*z
+ const ctx=canvas.getContext('2d');ctx.scale(z,z)
+ const end=Date.now()/1000
+ const lines=knownPhones.filter(p=>p.attached).flatMap((p,i)=>p.signals.map(([name],slot)=>({
+  color:colorFor(i,slot),points:(p.series||[]).filter(a=>end-a[0]<=60).map(a=>[a[0],a[slot+1]])
+ })))
+ const values=lines.flatMap(l=>l.points.map(a=>a[1])).filter(Number.isFinite)
+ const low=values.length?Math.floor((Math.min(...values)-2)/5)*5:-115
+ const high=values.length?Math.ceil((Math.max(...values)+2)/5)*5:-75
+ const x=t=>40+(w-52)*(1-(end-t)/60),y=v=>14+(h-44)*(high-v)/(high-low)
+ ctx.font='12px system-ui';ctx.textBaseline='middle'
+ const step=Math.max(5,5*Math.ceil((high-low)/30))
+ for(let v=low;v<=high;v+=step){
+  ctx.fillStyle='#97abc2';ctx.fillText(v,0,y(v))
+  ctx.fillStyle='#273648';ctx.fillRect(40,y(v),w-52,1)
+ }
+ for(let n=60;n>=0;n-=w<460?20:10){
+  ctx.fillStyle='#213042';ctx.fillRect(x(end-n),14,1,h-44)
+  ctx.textAlign=n===60?'left':n===0?'right':'center';ctx.fillStyle='#97abc2'
+  ctx.fillText(n?n+'s':'Now',x(end-n),h-10)
+ }
+ for(const {color,points} of lines){
+  let prev=null
+  ctx.beginPath();ctx.strokeStyle=ctx.fillStyle=color;ctx.lineWidth=2.3;ctx.lineJoin='round'
+  for(const [t,v] of points){
+   if(!Number.isFinite(v)){prev=null;continue}
+   ctx[prev&&t-prev<4?'lineTo':'moveTo'](x(t),y(v))
+   ctx.fillRect(x(t)-1,y(v)-1,2,2);prev=t
+  }
+  ctx.stroke()
+  const last=points.at(-1)
+  if(last&&Number.isFinite(last[1])){
+   ctx.beginPath();ctx.arc(x(last[0]),y(last[1]),4,0,2*Math.PI);ctx.fill()
+  }
+ }
+ el('allTip').textContent=values.length?'Colors match the SIM readings above. Select a phone for details.':'Waiting for reported LTE readings.'
+}
+let knownPhones=[],activeLabel='',pendingMessage=''
+function choosePhone(id){
+ if(testing){alert('Wait for the active speed test to finish.');return}
+ const url=new URL(location.href)
+ url.searchParams.set('phone',id)
+ url.searchParams.set('view','single')
+ if(id==='legacy'&&!['#history','#settings'].includes(url.hash))url.hash='history'
+ location.assign(url.href)
+}
+async function refreshPhones(){
+ try{
+  const res=await fetch('/devices',{signal:AbortSignal.timeout(3500)})
+  if(!res.ok)throw Error()
+  const {phones,pending}=await res.json()
+  knownPhones=phones
+  const attached=phones.filter(p=>p.attached)
+  if(!requested && attached.length){
+   const url=new URL(location.href)
+   url.searchParams.set('phone',attached[0].id)
+   location.replace(url.href)
+   return
+  }
+  const label=p=>(p.name||localStorage[pref('label',p.id)]||'Android')+' · '+p.id.slice(0,4).toUpperCase()
+  const fleet=el('fleet'),picker=el('archives')
+  for(const p of phones)if(p.name)localStorage[pref('label',p.id)]=p.name
+  const choices=[...phones.map(p=>[p.id,label(p)+(p.attached?'':' · Offline')]),['legacy','Previous history']]
+  if(!choices.some(([id])=>id===phoneId))choices.unshift([phoneId,'Saved phone · Offline'])
+  const signature=JSON.stringify(choices)
+  if(picker.dataset.choices!==signature){
+   picker.replaceChildren(...choices.map(([id,title])=>new Option(title,id)))
+   picker.value=phoneId
+   picker.dataset.choices=signature
+  }
+  activeLabel=choices.find(([id])=>id===phoneId)[1]
+  el('activePhone').textContent=attached.length+' connected · Viewing'
+  const nodes=attached.map((p,index)=>{
+   const card=document.createElement('button')
+   card.dataset.phone=p.id
+   card.setAttribute('aria-pressed',!document.body.classList.contains('groupView')&&p.id===phoneId)
+   card.onclick=()=>choosePhone(p.id)
+   const title=document.createElement('b'),status=document.createElement('span')
+   title.textContent=label(p)
+   status.textContent=p.online?'● Live':'No readings'
+   if(!p.online)status.className='waiting'
+   const mini=document.createElement('span')
+   mini.className='mini';mini.style.setProperty('--accent',colorFor(index,1))
+   mini.textContent=p.battery==null?'':p.battery+'%'
+   card.append(mini,title,status)
+   p.signals.forEach(([name,power],i)=>{
+    const row=document.createElement('small'),value=document.createElement('span')
+    row.textContent=name||'SIM '+(i+1)
+    value.textContent=power==null?'—':power+' dBm'
+    value.style.color=colorFor(index,i)
+    row.append(value);card.append(row)
+   })
+   return card
+  })
+  pendingMessage=pending.join(' · ')
+  for(const message of pending){
+   const item=document.createElement('small');item.className='waiting';item.textContent=message;nodes.push(item)
+  }
+  if(fleet.innerHTML!==nodes.map(n=>n.outerHTML).join('')){
+   const focus=[...fleet.children].indexOf(document.activeElement)
+   fleet.replaceChildren(...nodes)
+   if(focus>=0)fleet.children[focus]?.focus({preventScroll:true})
+  }
+   fleetMode()
+ }catch{knownPhones=[];fleetMode();el('fleet').replaceChildren();el('activePhone').textContent='Device list unavailable'}
+ finally{setTimeout(refreshPhones,1800)}
+}
 const el=id=>document.getElementById(id),colors=['#ffcc42','#42d9da'],bars=n=>[1,2,3,4].map(j=>'<i style="height:'+(4+j*4)+'px;opacity:'+(j<=n?1:.2)+'"></i>').join(''),fmt=n=>n??'—'
 const stages=[
  'You tap a link. Your phone sends small packets over radio to a nearby cell site. The green dots show the request. The gold dots show the reply.',
@@ -563,14 +735,13 @@ function showRecovery(issue){
  el('recoverTitle').textContent=server?'Local monitor offline':'Couldn’t reconnect'
  el('recoverWhy').textContent=server?'The local server did not respond after three retries.':'Three attempts failed. '+issue.error
  const list=server?['Start Monitor.cmd on Windows, Monitor.command on macOS or sh Monitor.sh on Linux.','Leave the terminal open and try again.']:
- issue.error.startsWith('Multiple')?['Disconnect extra phones or duplicate ADB connections.','Keep only the phone you want to monitor.']:
  issue.error.startsWith('ADB not')?['Install Android Platform Tools.','Put platform-tools next to monitor.py and restart the monitor.']:
  ['Unlock the phone and allow debugging if prompted.',
  ...(issue.transport==='usb'?[]:['Wi-Fi: use the same network and turn on Wireless debugging.']),
  ...(issue.transport==='wifi'?[]:['USB: reconnect a data cable and enable USB debugging.'])]
  el('steps').replaceChildren(...list.map(t=>{const li=document.createElement('li');li.textContent=t;return li}))
  el('switchDevice').hidden=!!server
- if(!popup.open&&location.hash!=='#connect')popup.showModal()
+ if(!document.body.classList.contains('groupView')&&!popup.open&&location.hash!=='#connect')popup.showModal()
 }
 function updateRecovery(issue){
  lastIssue=issue
@@ -592,27 +763,35 @@ el('showGuide').onclick=()=>{popup.close();location.hash='connect'}
 async function requestRetry(path){
  if(lastIssue?.server){location.reload();return}
  try{
-  const res=await fetch(path,{method:'POST',headers:{'X-Probe':'1'},signal:AbortSignal.timeout(4000)})
+  const res=await phoneFetch(path,{method:'POST',headers:{'X-Probe':'1'},signal:AbortSignal.timeout(4000)})
   const response=await res.json()
   if(!response.ok)throw Error(response.error||'Could not start recovery.')
   popup.close()
  }catch(e){el('recoverWhy').textContent=e.message}
 }
 el('retryNow').onclick=()=>requestRetry('/retry')
-el('switchDevice').onclick=()=>{
- if(confirm('Connect only the new phone and approve debugging. Saved history is shared by SIM slot. Continue?'))requestRetry('/switch')
+el('allToggle').onclick=()=>{
+ together=el('combined').hidden
+ const url=new URL(location.href);url.searchParams.set('view',together?'all':'single')
+ history.replaceState(null,'',url)
+ if(together)location.hash='cards'
+ fleetMode()
 }
-
+el('archives').onchange=e=>{choosePhone(e.target.value);e.target.value=phoneId}
+el('switchDevice').onclick=()=>{popup.close();el('archives').focus()}
+refreshPhones()
 async function tick(){
  try{
-  const response=await fetch('/live?status',{signal:AbortSignal.timeout(3000)})
+  const response=await phoneFetch('/live?status',{signal:AbortSignal.timeout(3000)})
   if(!response.ok)throw Error()
   let d=await response.json()
+  if(legacy && !requested)d={error:pendingMessage||'Connect an Android phone via USB or Wi-Fi.'}
   serverFailures=0
   if(!d||d.error)render(null,d?.error||'Phone disconnected. Check ADB.')
   else if(Date.now()/1000-d.t>5)render(null,'No fresh readings. Check the phone connection.')
   else if(!live||d.t!==last)render(d)
   updateRecovery(d?.error?d:null)
+  if(!el('combined').hidden)fleetMode()
  }catch{
   if(!serverFailures)serverIncident='server-'+Date.now()
   serverFailures++
@@ -642,7 +821,7 @@ async function sizes(){
  const estimate=await navigator.storage?.estimate?.().catch(()=>null)
  const size=estimate?.usageDetails?.indexedDB
  el('browserSize').textContent=size==null?'Unavailable':'≈ '+bytes(size)
- try{el('localSize').textContent=bytes((await (await fetch('/storage',{signal:AbortSignal.timeout(4000)})).json()).bytes)}
+ try{el('localSize').textContent=bytes((await (await phoneFetch('/storage',{signal:AbortSignal.timeout(4000)})).json()).bytes)}
  catch{el('localSize').textContent='Offline'}
  busy(document.querySelector('.usage'),false)
 }
@@ -652,7 +831,7 @@ el('exportAll').onclick=async()=>{
  try{
   await sync()
   const tests=(await req(store('tests').getAll())).map(r=>({utc:new Date(r.t*1000).toISOString(),route:r.route,download_mbps:r.down,upload_mbps:r.up,https_ms:r.latency}))
-  const meta={schema:'adb-signal-monitor/1',exportedUTC:new Date().toISOString(),retentionDays:retention,speedTests:tests}
+  const meta={schema:'adb-signal-monitor/1',archive:phoneId.slice(0,6),exportedUTC:new Date().toISOString(),retentionDays:retention,speedTests:tests}
   const parts=[JSON.stringify(meta).slice(0,-1)+',"radioMinutes":[']
   let count=0,chunk=''
   await scan((m,i,s,stats,samples)=>{
@@ -665,7 +844,7 @@ el('exportAll').onclick=async()=>{
   parts.push(chunk,']}')
   const link=document.createElement('a')
   link.href=URL.createObjectURL(new Blob(parts,{type:'application/json'}))
-  link.download='signal-history-'+new Date().toISOString().slice(0,10)+'.json'
+  link.download='signal-history-'+phoneId.slice(0,6)+'-'+new Date().toISOString().slice(0,10)+'.json'
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000)
   el('actionMsg').textContent=count+' radio records · '+tests.length+' speed tests'
  }catch(e){el('actionMsg').textContent=e.message}
@@ -673,10 +852,10 @@ el('exportAll').onclick=async()=>{
 }
 el('wipe').onclick=async()=>{
  if(!db||testing||syncing){el('actionMsg').textContent='Wait for the current operation to finish.';return}
- if(!confirm('Permanently delete all radio history and speed tests in this browser and clear the computer’s 24-hour buffer? New readings will start immediately.'))return
+ if(!confirm('Delete history and speed tests for '+activeLabel+' and clear its local buffer? Other phones are unaffected.'))return
  syncing=true
  try{
-  const res=await fetch('/clear',{method:'POST',headers:{'X-Probe':'1','X-Confirm':'delete-history'}})
+  const res=await phoneFetch('/clear',{method:'POST',headers:{'X-Probe':'1','X-Confirm':'delete-history'}})
   if(!res.ok)throw Error('Local buffer unavailable. History was not cleared.')
   const data=await res.json()
   if(!data.cleared)throw Error(data.error||'Clear failed')
@@ -684,17 +863,17 @@ el('wipe').onclick=async()=>{
   for(let key of ['minutes','tests','meta'])tx.objectStore(key).clear()
   tx.objectStore('meta').put(data.cleared,'last')
   await new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=()=>no(tx.error)})
-  localStorage.lastClear=String(data.cleared)
+  localStorage[pref('lastClear')]=String(data.cleared)
   location.reload()
  }catch(e){el('actionMsg').textContent=e.message}
  finally{syncing=false}
 }
-addEventListener('storage',e=>{if(e.key==='lastClear'||e.key==='retention')location.reload()})
+addEventListener('storage',e=>{if(e.key===pref('lastClear')||e.key===pref('retention'))location.reload()})
 
 const fields={2:'RSRP (dBm)',3:'RSRQ (dB)',4:'RSSNR (dB)',5:'Signal bars',6:'RSSI (dBm)',7:'CQI',8:'Timing advance',11:'Bandwidth (kHz)',15:'NR SS-RSRP (dBm)',16:'NR SS-RSRQ (dB)',17:'NR SS-SINR (dB)'}
 for(const [id,title] of Object.entries(fields))el('metric').add(new Option(title,id))
 const minute=()=>Math.floor(Date.now()/60000),req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})
-let db,retention=Number(localStorage.retention)||30,version=0,points=[],syncing=false
+let db,retention=Number(localStorage[pref('retention')])||30,version=0,points=[],syncing=false
 function displayRetention(){
  el('days').value=retention
  el('keep').value=[7,30,90,365].includes(retention)?String(retention):''
@@ -731,25 +910,41 @@ async function prune(){
  await sizes()
  el('storage').textContent=(saved?'Persistent':'Browser-managed')+' · Last sync '+new Date().toLocaleTimeString('en-GB')
 }
-async function sync(){
- if(syncing||!db)return
- syncing=true
- try{
- let since=(await req(store('meta').get('last')))||0
- let generation=localStorage.lastClear
- let batch=await (await fetch('/sync?'+since,{signal:AbortSignal.timeout(5000)})).json()
- if(generation!==localStorage.lastClear)return
+async function ingest(archive,id){
+ let since=(await req(archive.transaction('meta').objectStore('meta').get('last')))||0
+ let generation=localStorage[pref('lastClear',id)]
+ let batch=await (await phoneFetch('/sync?'+since,{signal:AbortSignal.timeout(5000)},id)).json()
+ if(generation!==localStorage[pref('lastClear',id)])return
  if(batch.length){
  let groups=new Map()
  for(let [time,r] of batch){
    if(!groups.has(r.m))groups.set(r.m,[])
    groups.get(r.m).push([r.i,r.sim,r.stats,r.count])
  }
- let tx=db.transaction(['minutes','meta'],'readwrite')
+ let tx=archive.transaction(['minutes','meta'],'readwrite')
  for(let [m,rows] of groups)tx.objectStore('minutes').put(rows,m)
  tx.objectStore('meta').put(batch.at(-1)[0],'last')
  await new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=()=>no(tx.error)})
  }
+}
+async function syncOthers(){
+ for(const {id} of knownPhones){
+  if(id===phoneId)continue
+  let archive
+  try{
+   archive=await req(openArchive(id))
+   await ingest(archive,id)
+   const cut=minute()-(Number(localStorage[pref('retention',id)])||30)*1440
+   for(const [name,end] of [['minutes',cut],['tests',cut*60]])
+    await req(archive.transaction(name,'readwrite').objectStore(name).delete(IDBKeyRange.upperBound(end)))
+  }catch(e){statusError(e)}finally{archive?.close()}
+ }
+}
+async function sync(){
+ if(syncing||!db)return
+ syncing=true
+ try{
+ await ingest(db,phoneId)
  await prune();await showTests()
  if(!el('history').hidden&&(+el('period').value<=1440||!points.length||minute()%5===0))await historyView()
  }catch(e){statusError(e)}finally{syncing=false}
@@ -835,13 +1030,13 @@ el('csv').onclick=async()=>{
  await scan((m,i,s,a,n)=>{
  if(matches(i,s))parts.push([new Date(m*60000).toISOString(),i+1,s[0],s[1],s[9],s[10],s[12],s[13],s[14],n,...Object.keys(fields).flatMap(k=>[a[k]?.[2],avg(a[k]),a[k]?.[3],a[k]?.[1]])].map(escape).join(',')+'\n')
  })
- let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(parts,{type:'text/csv'}));a.download='radio-history.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(parts,{type:'text/csv'}));a.download='radio-history-'+phoneId.slice(0,6)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
 el('save').onclick=async()=>{
  let d=el('days')
  if(!d.reportValidity()||!d.value)return
  if(+d.value<retention&&!confirm('Delete browser history older than '+d.value+' days?'))return
- retention=+d.value;localStorage.retention=retention
+ retention=+d.value;localStorage[pref('retention')]=retention
  displayRetention()
  try{await prune();await showTests();el('feedback').textContent='Saved.'}catch(e){el('feedback').textContent='Could not update history.'}
 }
@@ -874,7 +1069,7 @@ el('run').onclick=async()=>{
  select.disabled=el('run').disabled=true;el('reading').hidden=true
  el('result').textContent='Testing '+label+'… This can take about a minute.'
  try{
- let res=await fetch('/test/'+select.value,{method:'POST',headers:{'X-Probe':'1'},signal:AbortSignal.timeout(90000)})
+ let res=await phoneFetch('/test/'+select.value,{method:'POST',headers:{'X-Probe':'1'},signal:AbortSignal.timeout(90000)})
  if(!res.ok)throw Error('Monitor rejected the request. Reload this page.')
  let r=await res.json()
  if(r.error)throw Error(r.error)
@@ -886,8 +1081,13 @@ el('run').onclick=async()=>{
  }catch(e){el('result').textContent='Test failed. '+(e.name==='TypeError'?'Monitor server unreachable.':e.message)}
  finally{testing=false;el("speedLoad").hidden=true;select.disabled=false;el('run').disabled=!live}
 }
-let opening=indexedDB.open('radio-history',1)
+function openArchive(id){
+let opening=indexedDB.open(archiveName(id),1)
 opening.onupgradeneeded=()=>['minutes','meta','tests'].forEach(k=>opening.result.createObjectStore(k))
+return opening
+}
+let opening=openArchive(phoneId)
+setTimeout(syncOthers,4000);setInterval(syncOthers,30000)
 opening.onsuccess=()=>{db=opening.result;prune().catch(statusError);sync();setInterval(sync,30000);window.addEventListener('focus',sync)}
 opening.onerror=()=>statusError(opening.error)
 function navigate(){
@@ -897,7 +1097,7 @@ function navigate(){
    if(link.hash==='#'+id)link.setAttribute('aria-current','page')
    else link.removeAttribute('aria-current')
  }
- document.querySelector('main').hidden=id!=='cards'
+ fleetMode()
  for(const panel of document.querySelectorAll('.panel'))panel.hidden=panel.id!==id
  if(id==='settings')sizes()
  if(id==='history'&&db)historyView().catch(statusError)
@@ -905,6 +1105,6 @@ function navigate(){
 }
 addEventListener('hashchange',navigate)
 addEventListener('load',navigate)
-addEventListener('resize',()=>{if(!el('history').hidden&&points.length)plot(Math.ceil(Math.min(retention*1440,+el('period').value)/520))})
+addEventListener('resize',()=>{fleetMode();if(!el('history').hidden&&points.length)plot(Math.ceil(Math.min(retention*1440,+el('period').value)/520))})
 navigate()
 </script></html>

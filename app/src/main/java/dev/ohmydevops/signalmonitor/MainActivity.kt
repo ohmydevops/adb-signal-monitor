@@ -27,11 +27,11 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.text.DateFormat
 
-private val mint=Color(0xff69e2d0)
-private val muted=Color(0xffafc0d4)
+internal val mint=Color(0xff69e2d0)
+internal val muted=Color(0xffafc0d4)
 private val panel=Color(0xff101926)
-private fun ink(slot:Int)=if(slot==1) Color(0xffffcc42) else Color(0xff42d9da)
-private fun clock(t:Long)=DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.MEDIUM).format(java.util.Date(t))
+internal fun ink(slot:Int)=if(slot==1) Color(0xffffcc42) else Color(0xff42d9da)
+internal fun clock(t:Long)=DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.MEDIUM).format(java.util.Date(t))
 
 class MainActivity:ComponentActivity() {
     override fun onStart() { super.onStart(); Monitor.update(this,screen=true) }
@@ -46,7 +46,7 @@ class MainActivity:ComponentActivity() {
     }
 }
 
-@Composable private fun Panel(title:String,body:@Composable ColumnScope.()->Unit) {
+@Composable internal fun Panel(title:String,body:@Composable ColumnScope.()->Unit) {
     Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(18.dp)).padding(16.dp),
         verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text(title,fontWeight=FontWeight.Bold,fontSize=17.sp)
@@ -72,11 +72,11 @@ class MainActivity:ComponentActivity() {
     val permission=rememberLauncherForActivityResult(RequestPermission()) {}
     val drawer=rememberDrawerState(DrawerValue.Closed)
     val scope=rememberCoroutineScope()
-    ModalNavigationDrawer(drawerState=drawer,drawerContent={
+    ModalNavigationDrawer(drawerState=drawer,gesturesEnabled=drawer.isOpen,drawerContent={
         ModalDrawerSheet(drawerContainerColor=panel) {
             Text("Signal Monitor",Modifier.padding(24.dp),fontWeight=FontWeight.Bold,fontSize=22.sp)
             tabs.forEachIndexed { i,t ->
-                NavigationDrawerItem(label={Text(t)},selected=tab==i,
+                NavigationDrawerItem(icon={MenuIcon(i,if(tab==i) mint else muted)},label={Text(t)},selected=tab==i,
                     modifier=Modifier.padding(horizontal=12.dp,vertical=2.dp),
                     onClick={tab=i; scope.launch { drawer.close() }})
             }
@@ -92,7 +92,7 @@ class MainActivity:ComponentActivity() {
             Text(if(tab==0) "Signal Monitor" else tabs[tab],Modifier.weight(1f),fontSize=21.sp,fontWeight=FontWeight.Bold)
             Text(when { last==null -> "Loading"; last.error!=null -> "No data"; recording -> "● Recording"; else -> "● Live" },color=mint)
         }
-        if(tab==5) Guide() else
+        if(tab==5) Guide() else if(tab==2) History() else
         key(tab) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical=12.dp),
                 verticalArrangement=Arrangement.spacedBy(14.dp)) {
@@ -121,7 +121,7 @@ class MainActivity:ComponentActivity() {
                         }
                         Text("A dash means Android did not report a usable value. Other available networks cannot be confirmed.",color=muted)
                     }
-                    2 -> History()
+
                     3 -> Speed()
                     4 -> Options(recording,last?.sims?.isNotEmpty()==true)
                 }
@@ -136,6 +136,7 @@ class MainActivity:ComponentActivity() {
     val html=remember { assets.open("learn.html").bufferedReader().use { it.readText() } }
     AndroidView(modifier=Modifier.fillMaxSize(),factory={ c ->
         android.webkit.WebView(c).apply {
+            isHorizontalScrollBarEnabled=false
             setBackgroundColor(android.graphics.Color.rgb(9,14,22))
             settings.allowFileAccess=false
             settings.allowContentAccess=false
@@ -234,28 +235,9 @@ class MainActivity:ComponentActivity() {
     }
 }
 
-private fun summary(j:JSONObject)=if(j.has("network"))
+internal fun summary(j:JSONObject)=if(j.has("network"))
     "%s  ·  ↓ %.2f  ↑ %.2f Mbps".format(j.getString("network"),j.getDouble("downMbps"),j.getDouble("upMbps"))
 else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("radio")}   "+(j.opt("rsrpDbm")?.let { "$it dBm" }?:"—")
-
-@Composable private fun History() {
-    var before by rememberSaveable { mutableLongStateOf(Long.MAX_VALUE) }
-    var rows by remember { mutableStateOf<List<Pair<Long,JSONObject>>?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(before) {
-        rows=runCatching { withContext(Dispatchers.IO) { Monitor.db.recent(before) } }.getOrElse { failed=true; emptyList() }
-    }
-    Panel("Local history") {
-        if(rows==null) LinearProgressIndicator()
-        if(rows?.isEmpty()==true) Text(if(failed) "Cannot read history" else "No records here")
-        if(before!=Long.MAX_VALUE) TextButton({before=Long.MAX_VALUE}) { Text("Latest") }
-        rows?.groupBy { it.first }?.forEach { (time,items) ->
-            Text(clock(time),color=muted,fontSize=12.sp)
-            items.forEach { Text(summary(it.second),color=ink(it.second.optInt("slot"))) }
-        }
-        if(rows?.size==100) Button({before=rows!!.last().first+1}) { Text("Older readings") }
-    }
-}
 
 @Composable private fun Speed() {
     val c=LocalContext.current

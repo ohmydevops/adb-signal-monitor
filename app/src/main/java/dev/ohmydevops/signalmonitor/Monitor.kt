@@ -79,7 +79,9 @@ class Archive(c:Context):SQLiteOpenHelper(c,"monitor.db",null,1) {
     fun prune(days:Int) {
         writableDatabase.delete("history","time < ?",arrayOf((System.currentTimeMillis()-86400000L*days.coerceIn(1,365)).toString()))
     }
-    fun recent(before:Long) = readableDatabase.rawQuery("SELECT time,data FROM history WHERE time<? ORDER BY time DESC LIMIT 100",arrayOf(before.toString())).use {
+    fun recent(before:Long) = readableDatabase.rawQuery("""SELECT time,data FROM history WHERE time IN
+        (SELECT DISTINCT time FROM history WHERE time<? ORDER BY time DESC LIMIT 61)
+        ORDER BY time DESC,slot ASC""",arrayOf(before.toString())).use {
         buildList { while(it.moveToNext()) add(it.getLong(0) to JSONObject(it.getString(1))) }
     }
     fun export(w:Writer) {

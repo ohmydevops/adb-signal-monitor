@@ -21,18 +21,9 @@
 <meta name="twitter:image" content="https://ohmydevops.github.io/adb-signal-monitor/social.png">
 <meta name="twitter:image:alt" content="Live Android dashboard with illustrative signal and device metrics">
 <script type="application/ld+json">
-[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Signal Monitor for Android", "operatingSystem": "Android 8.0+", "applicationCategory": "UtilitiesApplication", "url": "https://ohmydevops.github.io/adb-signal-monitor/", "downloadUrl": "https://github.com/ohmydevops/adb-signal-monitor/releases/latest", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}, {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Signal Monitor Desktop (ADB)", "operatingSystem": "Windows, macOS, Linux", "applicationCategory": "UtilitiesApplication", "url": "https://ohmydevops.github.io/adb-signal-monitor/", "screenshot": "https://ohmydevops.github.io/adb-signal-monitor/irancell-hamrah-aval.png", "downloadUrl": "https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}]
+[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Signal Monitor for Android", "operatingSystem": "Android 8.0+", "applicationCategory": "UtilitiesApplication", "url": "https://ohmydevops.github.io/adb-signal-monitor/", "downloadUrl": "https://github.com/ohmydevops/adb-signal-monitor/releases/latest", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}, {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Signal Monitor Desktop (ADB)", "operatingSystem": "Windows, macOS, Linux", "applicationCategory": "UtilitiesApplication", "url": "https://ohmydevops.github.io/adb-signal-monitor/", "screenshot": "https://ohmydevops.github.io/adb-signal-monitor/all-phones.png", "downloadUrl": "https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}]
 </script>
 <style>
-#adbSafety[hidden]{display:none}
-#adbSafety:not([hidden]){display:flex;position:fixed;z-index:50;right:18px;bottom:18px;width:min(370px,calc(100vw - 36px));padding:14px 12px 16px 16px;align-items:flex-start;gap:10px;background:#152135;color:#e3eaf4;border:1px solid #47576d;border-radius:14px;box-shadow:0 10px 36px #0003;overflow:hidden;transition:opacity .2s}
-#adbSafety strong{display:block;font:600 14px/1.4 system-ui;color:#ffd384}
-#adbSafety p{margin:4px 0 0;color:#e3eaf4;font:13px/1.5 system-ui}
-#dismissSafety{background:none;color:#c5d2e3;border:0;padding:0;width:25px;flex:none;border-radius:5px;cursor:pointer;font:21px/25px system-ui}
-#dismissSafety:hover{background:#35455e;color:white}
-#adbSafety::after{content:"";position:absolute;bottom:0;left:0;height:2px;width:100%;background:#efbc67;transform-origin:left;animation:safetyTime 10s linear forwards}
-@keyframes safetyTime{to{transform:scaleX(0)}}
-@media(prefers-reduced-motion:reduce){#adbSafety::after{display:none}}
 *{box-sizing:border-box}
 :root{--ink:#17233a;--muted:#45536a;--teal:#006d65;--line:#d5dad8;background:#f8f8f4;color:var(--ink);font:16px/1.6 system-ui}
 body{margin:auto;padding:28px 5vw;max-width:1320px}
@@ -76,38 +67,22 @@ h1{font-size:clamp(32px,3.6vw,50px);margin:0 0 22px}
 .desktop .cta{background:#223554}.desktop .cta:hover{background:#112039}
 .desktop .caution{border-left:3px solid #d38a23;padding-left:12px;color:#70451c;font-size:14px;line-height:1.45}
 @media(max-width:860px){main figure,main>div{width:100%}.edition{padding:16px}.edition nav{gap:10px}.cta{padding:12px}}
+summary{cursor:pointer;color:var(--teal);font-weight:600;padding:12px 0}#setup{border-top:1px solid var(--line)}footer{margin-top:8px}
 </style>
 <header><b><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Signal Monitor</b><a href="https://github.com/ohmydevops/adb-signal-monitor">GitHub ↗</a></header>
-<aside id="adbSafety" role="note" aria-labelledby="safetyTitle" hidden>
-<div><strong id="safetyTitle">Desktop only · ADB safety</strong>
-<p>Use a trusted computer and prefer local tools. Never give untrusted AI agents access. You’re responsible for permissions you grant. Turn off USB and wireless debugging when done.</p></div>
-<button id="dismissSafety" type="button" aria-label="Dismiss safety reminder">×</button>
-</aside>
-<script>
-(()=>{
- const notice=document.getElementById('adbSafety')
- const key='adb-safety-v1'
- try{notice.hidden=sessionStorage.getItem(key)==='seen';sessionStorage.setItem(key,'seen')}catch{notice.hidden=false}
- const close=()=>{notice.hidden=true}
- document.getElementById('dismissSafety').onclick=close
- if(!notice.hidden){
-   setTimeout(()=>{notice.style.opacity='0'},9800)
-   setTimeout(close,10000)
- }
-})()
-</script>
-
 <main><div>
 <h1>Monitor your Android signal in real time.</h1>
 <article class="edition"><h2>Android app <small>No ADB needed</small></h2>
-<p>Install the APK on your phone to track signal quality, run speed tests and save history on the device. Background recording is optional.</p>
+<p>Track signal and speed directly on your phone. Save history locally, even in the background.</p>
 <nav><a class=cta href="https://github.com/ohmydevops/adb-signal-monitor/releases/latest">Get Android APK ↓</a><a href="https://github.com/ohmydevops/adb-signal-monitor/blob/main/guides/android.md">Android guide ↗</a></nav></article>
 <article class="edition desktop"><h2>Desktop dashboard <small>Requires ADB</small></h2>
-<p>Connect your phone over USB or Wi-Fi. View live readings and keep history in your browser on Windows, macOS or Linux.</p>
-<p class="caution"><b>Before connecting</b> · ADB lets an authorized computer run commands on your phone. Only authorize a computer you trust. Keep pairing codes private and never give an untrusted AI agent access. Turn off USB debugging and Wireless debugging when finished.</p>
+<p>Monitor Android phones over USB or Wi-Fi on Windows, macOS or Linux. Each phone has its own history.</p>
+<p class="caution"><b>Before connecting</b> · ADB can run commands on your phone. Only authorize computers and agents you trust. Disable USB and wireless debugging afterward.</p>
 <nav><a class=cta href="https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip">Desktop ZIP ↓</a><a href="#setup">Desktop setup ↓</a></nav></article>
-</div><figure><img src="irancell-hamrah-aval.png" alt="Desktop dashboard showing sample Irancell and Hamrah Aval signals"><figcaption>Desktop preview · Sample data</figcaption></figure></main>
-<section>
+</div><figure><img src="all-phones.png" alt="Desktop dashboard with three phones and six sample signal traces"><figcaption>Desktop preview · Sample data</figcaption></figure></main>
+<details id="setup"><summary>Desktop setup</summary>
+<ol><li>Extract the desktop ZIP. Install <a href="https://www.python.org/downloads/">Python 3.9+</a> and extract <a href="https://developer.android.com/tools/releases/platform-tools">Platform Tools</a> into the project as <code>platform-tools</code>.</li><li>Launch <code>Monitor.cmd</code> on Windows, <code>Monitor.command</code> on Mac or run <code>sh Monitor.sh</code> on Linux.</li><li>Follow Connect in the local dashboard to authorize your Android phone via USB or Wi-Fi. Keep the terminal open.</li><li>For a separate app window, open Settings in Chrome or Edge and choose Install when available.</li><li>When finished, disable USB debugging and Wireless debugging in Developer options on the phone.</li></ol>
+<details><summary>Set up with a trusted agent</summary><section>
 <div class="top"><h2>Desktop setup with a trusted agent</h2>
 <button id="copy"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M4 13H3Q2 13 2 12V4Q2 2 4 2H12Q13 2 13 4V5"/></svg><span aria-live="polite">Copy prompt</span></button></div>
 <p>Optional. Prefer a local agent you trust. Enter pairing codes yourself.</p>
@@ -125,5 +100,17 @@ button.onclick=async()=>{
  setTimeout(()=>label.textContent='Copy prompt',2500)
 }
 </script>
-<h2 id=setup>Desktop setup</h2><ol><li>Extract the desktop ZIP. Install <a href="https://www.python.org/downloads/">Python 3.9+</a> and extract <a href="https://developer.android.com/tools/releases/platform-tools">Platform Tools</a> into the project as <code>platform-tools</code>.</li><li>Launch <code>Monitor.cmd</code> on Windows, <code>Monitor.command</code> on Mac or run <code>sh Monitor.sh</code> on Linux.</li><li>Follow Connect in the local dashboard to authorize your Android phone via USB or Wi-Fi. Keep the terminal open.</li><li>For a separate app window, open Settings in Chrome or Edge and choose Install when available.</li><li>When finished, disable USB debugging and Wireless debugging in Developer options on the phone.</li></ol>
+</details></details>
+<script>
+function showSetup(){
+ if(location.hash==='#setup'){
+  const setup=document.getElementById('setup')
+  setup.open=true
+  setup.scrollIntoView()
+ }
+}
+addEventListener('hashchange',showSetup)
+document.querySelector('a[href="#setup"]').onclick=()=>document.getElementById('setup').open=true
+showSetup()
+</script>
 <footer><a href="learn.html">Learn about signals ↗</a><small>Android and desktop histories are stored separately.</small><a href="https://developer.android.com/tools/adb">ADB guide ↗</a></footer></html>
