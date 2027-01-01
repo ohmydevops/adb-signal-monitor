@@ -1,0 +1,41 @@
+package dev.ohmydevops.signalmonitor
+
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Test
+import org.json.JSONObject
+
+class CellHistoryTest {
+    @Test fun colorsMatchQualityWithoutGuessingMissingSignals() {
+        fun pin(q:Int)=pinFor(JSONObject().put("rsrqDb",q))
+        check(pin(-10)==Pin.GOOD && pin(-11)==Pin.FAIR)
+        check(pin(-15)==Pin.FAIR && pin(-16)==Pin.POOR)
+        check(pinFor(null)==Pin.UNKNOWN && pin(Int.MAX_VALUE)==Pin.UNKNOWN)
+        check(pinFor(JSONObject().put("event","No service"))==Pin.LOST)
+    }
+
+    @Test fun cellEventsArePerSlotAndOnlyBetweenConsecutiveReadings() {
+        Archive(InstrumentationRegistry.getInstrumentation().targetContext).use { db ->
+            db.clear()
+            val a=Reading(1,"A","4G LTE",3,-80,-10,null,null,cell=ServingCell(8,"LTE 432-35 / 11"))
+            val b=a.copy(cell=ServingCell(8,"LTE 432-35 / 12"))
+            val other=a.copy(slot=2,cell=ServingCell(9,"LTE 432-11 / 20"))
+            val fix=JSONObject().put("latitude",35.7).put("longitude",51.4)
+            db.saveSignals(10000,listOf(a,other),null)
+            db.saveSignals(20000,listOf(b,other),fix)
+            db.saveSignals(30000,listOf(b,other),null)
+            db.saveSignals(40000,listOf(a),null,breakBefore=true)
+            db.saveSignals(50000,listOf(a.copy(cell=null)),null)
+            db.saveSignals(60000,listOf(b),null)
+            db.saveSignals(120000,listOf(a),null)
+            val (time,event)=db.recent(Long.MAX_VALUE,true).single()
+            check(time==20000L && event.getInt("slot")==1)
+            check(event.getString("previousCell")==a.cell?.identity)
+            check(event.getString("cell")==b.cell?.identity)
+            check(event.getJSONObject("location").getDouble("latitude")==35.7)
+            db.clear()
+            db.saveSignals(130000,listOf(b),null)
+            check(db.recent(Long.MAX_VALUE,true).isEmpty())
+            db.clear()
+        }
+    }
+}

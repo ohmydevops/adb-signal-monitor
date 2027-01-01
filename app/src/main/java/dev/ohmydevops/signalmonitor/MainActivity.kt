@@ -391,7 +391,7 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
             },enabled=!recording || gps)
         }
         Text(if(recording && !gps) "Stop recording before enabling GPS." else
-            "GPS points are included in exports. Uses extra battery.",color=muted)
+            "Includes GPS and serving cell IDs in history and exports. Uses extra battery.",color=muted)
     }
     var days by rememberSaveable { mutableStateOf(prefs.getInt("days",30).toString()) }
     var clear by remember { mutableStateOf(false) }

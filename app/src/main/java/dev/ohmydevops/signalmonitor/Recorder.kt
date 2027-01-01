@@ -73,7 +73,7 @@ object Monitor {
                     }
                     fun airplane()=Settings.Global.getInt(app.contentResolver,Settings.Global.AIRPLANE_MODE_ON,0)!=0
                     val paused=airplane()
-                    val sims=if(paused) emptyList() else radios(app)
+                    val sims=if(paused) emptyList() else radios(app,includeCell=save)
                     ensureActive()
                     if(paused || airplane()) Snapshot(now,emptyList(),"Airplane mode · recording paused")
                     else {

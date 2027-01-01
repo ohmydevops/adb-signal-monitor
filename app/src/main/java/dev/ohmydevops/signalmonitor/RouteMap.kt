@@ -22,6 +22,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import org.json.JSONObject
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.*
@@ -154,24 +158,63 @@ internal fun signalBrief(s:Reading):String {
     }
 }
 
-private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean) {
+internal enum class Pin(val title:String,val color:Color) {
+    GOOD("Good",Color(0xff39d993)), FAIR("Fair",Color(0xffffcf49)),
+    POOR("Poor",Color(0xffff606a)), UNKNOWN("Unknown",Color(0xff9aabbe)),
+    LOST("No service",Color(0xffff606a)), EMERGENCY("Emergency only",Color(0xffff606a))
+}
+
+internal fun pinFor(sample:JSONObject?):Pin {
+    if(sample==null) return Pin.UNKNOWN
+    return when(sample.optString("event")) {
+        "No service" -> Pin.LOST
+        "Emergency only" -> Pin.EMERGENCY
+        "" -> when(quality((sample.opt("rsrqDb") as? Number)?.toInt()?.takeIf { it in -43..20 })) {
+            "Good" -> Pin.GOOD
+            "Fair" -> Pin.FAIR
+            "Poor" -> Pin.POOR
+            else -> Pin.UNKNOWN
+        }
+        else -> Pin.UNKNOWN
+    }
+}
+
+@Composable internal fun FollowButton(locked:Boolean,change:(Boolean)->Unit) {
+    val tint=if(locked) Color(0xff102344) else Color.White
+    Button({change(!locked)},shape=RoundedCornerShape(26.dp),
+        colors=ButtonDefaults.buttonColors(containerColor=if(locked) carbonBlue else Color(0xff122742),contentColor=tint),
+        elevation=ButtonDefaults.buttonElevation(4.dp),contentPadding=PaddingValues(horizontal=16.dp,vertical=11.dp)) {
+        Canvas(Modifier.size(18.dp)) {
+            drawCircle(tint,6.dp.toPx(),style=Stroke(1.5.dp.toPx()))
+            drawCircle(tint,2.4.dp.toPx())
+            repeat(4) { i ->
+                val axis=when(i) { 0->Offset(1f,0f);1->Offset(-1f,0f);2->Offset(0f,1f);else->Offset(0f,-1f) }
+                drawLine(tint,center+axis*6.dp.toPx(),center+axis*9.dp.toPx(),1.6.dp.toPx())
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(if(locked) "Locked" else "Follow GPS")
+    }
+}
+
+private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean,zoom:Double) {
     val delta=to-from
     val length=delta.getDistance()
     val blue=Color(0xff4381d7)
     drawLine(blue.copy(alpha=.72f),from,to,2.dp.toPx())
     // A chevron needs enough space to clear the two point markers.
-    if(length<20.dp.toPx()) return
+    if(zoom<15.0 || length<22.dp.toPx()) return
     val unit=delta/length
     val side=Offset(-unit.y,unit.x)*3.dp.toPx()
     val tip=(from+to)*.5f+unit*2.dp.toPx()
     val base=tip-unit*4.dp.toPx()
     val color=if(streets) Color(0xff173558) else Color(0xffc4dfff)
-    drawLine(color.copy(alpha=.62f),base+side,tip,1.5.dp.toPx(),StrokeCap.Round)
-    drawLine(color.copy(alpha=.62f),base-side,tip,1.5.dp.toPx(),StrokeCap.Round)
+    drawLine(color.copy(alpha=.46f),base+side,tip,1.5.dp.toPx(),StrokeCap.Round)
+    drawLine(color.copy(alpha=.46f),base-side,tip,1.5.dp.toPx(),StrokeCap.Round)
 }
 
 @Composable internal fun RouteMap(rows:Groups,bucket:Long,live:Boolean,following:Boolean,
-    unlock:()->Unit,preview:org.json.JSONObject?,inspect:(Long)->Unit) {
+    onFollow:(Boolean)->Unit,preview:org.json.JSONObject?,inspect:(Long)->Unit) {
     val points=remember(rows) { rows.map {
         val loc=it.second.first { j -> j.has("location") }.getJSONObject("location")
         Geo(loc.getDouble("latitude"),loc.getDouble("longitude"))
@@ -181,6 +224,12 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean) {
     val (t,items)=rows[index]
     val loc=items.first { it.has("location") }.getJSONObject("location")
     val transient=items.none { it.has("slot") }
+    val slots=remember(rows) { rows.flatMap { it.second }.map { it.optInt("slot") }.filter { it>0 }.distinct().sorted() }
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    val slot=selected.takeIf { it in slots } ?: slots.firstOrNull() ?: 0
+    val samples=remember(rows,slot) { rows.map { row -> row.second.firstOrNull { it.optInt("slot")==slot } } }
+    val pins=remember(samples) { samples.map(::pinFor) }
+    var picker by remember { mutableStateOf(false) }
     val tracking=preview?.takeIf { following && it.getLong("fixEpochMillis")>=loc.getLong("fixEpochMillis") }
     val prefs=LocalContext.current.getSharedPreferences("prefs",0)
     var streets by remember { mutableStateOf(prefs.getBoolean("streets",false)) }
@@ -229,7 +278,7 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean) {
                         return (Offset(pos.x*size.width,pos.y*size.height)-tap).getDistance()
                     }
                     val nearest=visible.indices.minBy { distance(it) }
-                    if(distance(nearest)<=24.dp.toPx()) { if(nearest!=visible.lastIndex) unlock(); chosen=nearest; details=true }
+                    if(distance(nearest)<=24.dp.toPx()) { if(nearest!=visible.lastIndex) onFollow(false); chosen=nearest; details=true }
                 }
             }) {
                 if(!streets) for(i in 1..5) {
@@ -245,28 +294,50 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean) {
                         val linked=if(bucket>0) sample.optBoolean("linkedToPrevious")
                             else !sample.optBoolean("breakBefore") &&
                                 connected(rows[i-1].first,rows[i].first,sample.optInt("intervalSeconds",5))
-                        if(linked) routeSegment(at(i-1),at(i),streets)
+                        if(linked) routeSegment(at(i-1),at(i),streets,camera.level)
                     }
-                    drawCircle(Color(0xff173558),5.dp.toPx(),at(i))
-                    drawCircle(carbonBlue,3.dp.toPx(),at(i))
                 }
-                if(live && index!=rows.lastIndex) drawCircle(Color.White,6.dp.toPx(),at(rows.lastIndex))
-                if(following) drawCircle(carbonBlue.copy(alpha=.24f),18.dp.toPx(),center)
-                drawCircle(Color(0xff102344),10.dp.toPx(),at(index))
-                drawCircle(ink(1),7.dp.toPx(),at(index))
+                fun point(i:Int,selectedPoint:Boolean) {
+                    val pos=at(i)
+                    val pin=pins[i]
+                    val radius=if(selectedPoint) 7.dp.toPx() else 4.dp.toPx()
+                    if(samples[i]?.has("previousCell")==true)
+                        drawCircle(Color(0xffb08aff),radius+5.dp.toPx(),pos,style=Stroke(2.dp.toPx()))
+                    drawCircle(Color.White,radius+2.6.dp.toPx(),pos)
+                    drawCircle(Color(0xff102344),radius+1.6.dp.toPx(),pos)
+                    drawCircle(pin.color,radius,pos)
+                    if(pin==Pin.LOST || pin==Pin.EMERGENCY) {
+                        val d=radius*.55f
+                        for(dy in listOf(-d,d)) {
+                            val delta=Offset(d,dy)
+                            drawLine(Color(0xff321326),pos-delta,pos+delta,1.4.dp.toPx())
+                        }
+                    }
+                }
+                if(!transient) {
+                    for(i in points.indices) if(i!=index) point(i,false)
+                    point(index,true)
+                }
                 if(tracking!=null) {
-                    drawCircle(Color.White,8.dp.toPx(),center)
-                    drawCircle(Color(0xff1761d4),6.dp.toPx(),center)
+                    drawCircle(carbonBlue.copy(alpha=.24f),18.dp.toPx(),center)
+                    drawCircle(Color(0xff1761d4),12.dp.toPx(),center,style=Stroke(2.dp.toPx()))
+                    if(transient || (at(index)-center).getDistance()>10.dp.toPx()) {
+                        drawCircle(Color.White,7.dp.toPx(),center)
+                        drawCircle(Color(0xff1761d4),5.dp.toPx(),center)
+                    }
                 }
             }
-            if(streets && status.isNotEmpty()) FilledTonalButton({retry++},Modifier.align(Alignment.BottomStart).padding(bottom=30.dp)) {
+            if(streets && status.isNotEmpty()) FilledTonalButton({retry++},Modifier.align(Alignment.BottomStart).padding(bottom=if(live) 84.dp else 30.dp)) {
                 Text(status+if(status.startsWith("Map")) " · Retry" else "")
             }
             Row(Modifier.align(Alignment.TopEnd).padding(8.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                if(manual!=null && !transient) FilledTonalButton({unlock();manual=null;chosen=-1}) { Text("Fit route") }
+                if(manual!=null && !transient) FilledTonalButton({onFollow(false);manual=null;chosen=-1}) { Text("Fit route") }
                 FilledTonalButton({layers=true}) { Text(if(streets) "Layers" else "Streets off ▾") }
             }
-            Column(Modifier.align(Alignment.CenterEnd).padding(8.dp)) {
+            if(live) Box(Modifier.align(Alignment.BottomCenter).padding(bottom=if(streets) 44.dp else 10.dp)) {
+                FollowButton(following,onFollow)
+            }
+            Column(Modifier.align(Alignment.BottomEnd).padding(end=8.dp,bottom=if(streets) 46.dp else 12.dp)) {
                 for(up in listOf(true,false)) FilledTonalIconButton(
                     onClick={manual=current.move(0.0,0.0,0.0,0.0,if(up) 2.0 else .5)},
                     modifier=Modifier.semantics { contentDescription=if(up) "Zoom in" else "Zoom out" },
@@ -278,8 +349,25 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean) {
                 Text("© OpenStreetMap contributors",Modifier.padding(5.dp),fontSize=11.sp)
             }
         }
+        if(!transient) Row(Modifier.fillMaxWidth().background(Color(0xff12223a)).padding(horizontal=12.dp),
+            horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+            Box {
+                TextButton({picker=true},enabled=slots.size>1) { Text("SIM $slot"+if(slots.size>1) " ▾" else "") }
+                DropdownMenu(expanded=picker,onDismissRequest={picker=false}) {
+                    slots.forEach { n ->
+                        DropdownMenuItem(text={ Text("SIM $n") },onClick={selected=n;picker=false})
+                    }
+                }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()).clickable {layers=true}.padding(vertical=10.dp),
+                horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                for(pin in listOf(Pin.GOOD,Pin.FAIR,Pin.POOR,Pin.UNKNOWN)) {
+                    Text("● "+pin.title,color=pin.color,fontSize=12.sp)
+                }
+            }
+        }
         fun select(i:Int) {
-            unlock()
+            onFollow(false)
             chosen=if(i==rows.lastIndex) -1 else i
             manual=manual?.copy(x=points[i].x,y=points[i].y)
         }
@@ -302,11 +390,21 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean) {
         Text("%.6f, %.6f".format(points[index].lat,points[index].lon)+
             if(loc.has("accuracyMeters")) " · ±%.1f m".format(loc.getDouble("accuracyMeters")) else "",color=muted,fontSize=13.sp)
         Text("GPS fix · "+clock(loc.getLong("fixEpochMillis")),color=muted,fontSize=12.sp)
-        items.filter { it.has("slot") }.forEach { Text(summary(it),color=ink(it.getInt("slot"))) }
+        items.filter { it.has("slot") }.forEach { sample ->
+            val pin=pinFor(sample)
+            Text(summary(sample),color=pin.color)
+            if(sample.has("rsrqDb")) Text("RSRQ · ${sample.optInt("rsrqDb")} dB · ${pin.title}",color=pin.color)
+            if(sample.has("previousCell")) Text("Cell change · "+sample.getString("previousCell")+" → "+sample.getString("cell"))
+        }
         if(bucket>0) OutlinedButton({details=false;inspect(t)}) {Text("Show 5 min of readings")}
         }},confirmButton={ TextButton({details=false}) { Text("Done") } })
     if(layers) AlertDialog(onDismissRequest={layers=false},title={Text("Map layers")},
-        text={Column {
+        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text("Signal quality · RSRQ")
+        Text("● Good    ≥ −10 dB",color=Pin.GOOD.color)
+        Text("● Fair       −15 to below −10 dB",color=Pin.FAIR.color)
+        Text("● Poor     < −15 dB",color=Pin.POOR.color)
+        Text("Gray means no quality reading. A red × marks no service or emergency only. A violet ring marks a cell change.",color=muted)
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text("Street map",Modifier.weight(1f))
             Switch(streets,{streets=it; prefs.edit().putBoolean("streets",it).apply()})

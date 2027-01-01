@@ -35,3 +35,9 @@ Starting with 1.6, an active background recorder can resume after an in-place up
 In **Map → Live**, tap **Follow GPS** to keep the latest fix centered. Pinch to adjust zoom. Tap **Locked** to pan again. **Fit route** returns to the whole track. The blue marker can move between saved readings. Check the last GPS time if the marker stops moving. Previewing a fix does not add a history entry.
 
 The top line shows signal quality based on RSRQ, then RSRP in dBm and RSRQ in dB when available. Swipe across for additional SIMs. Arrows point from older to newer fixes. Short segments omit the arrow when it would overlap a marker. Lines show direction between samples, not an exact road route.
+
+### Quality and cell changes
+
+Select a SIM below the map. Green means RSRQ of −10 dB or better, yellow means −15 to below −10 dB, and red means below −15 dB. These are the dashboard’s three practical bands. [Android allows carrier-specific thresholds](https://source.android.com/docs/core/connect/signal-strength). Gray means no usable RSRQ. A red cross means no service or emergency calls only. Tap a point for the measured value. Direction arrows appear from zoom level 15 when points are at least 22 dp apart.
+
+With **Include location** and precise location permission, Android 11+ may expose the [registered data cell](https://developer.android.com/reference/android/telephony/NetworkRegistrationInfo) for each SIM. A violet ring marks a change. **History → Cells** shows the previous and new identities and the first observation time. Coordinates are the phone’s GPS fix when available. A change may occur between samples or within one tower site. On some 5G connections Android only reports the LTE anchor. Missing identities and recording gaps break the comparison. Exports include cell IDs, which may reveal location even without GPS coordinates.

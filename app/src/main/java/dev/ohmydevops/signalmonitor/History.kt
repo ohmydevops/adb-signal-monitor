@@ -57,24 +57,24 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
     var data by remember { mutableStateOf<Groups?>(null) }
     val list=rememberLazyListState()
     LaunchedEffect(cursors,retry,mode) {
-        if(mode!="List") return@LaunchedEffect
+        if(mode=="Chart") return@LaunchedEffect
         val before=cursors.last()
         data=null
         failed=false
         list.scrollToItem(0)
         try {
             data=withContext(Dispatchers.IO) {
-                Monitor.db.recent(before).groupBy({it.first},{it.second}).toList()
+                Monitor.db.recent(before,mode=="Cells").groupBy({it.first},{it.second}).toList()
             }
         } catch(e:CancellationException) { throw e }
         catch(e:Exception) { failed=true }
     }
     val page=data.orEmpty().take(60)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        for(name in listOf("Chart","List")) FilterChip(mode==name,{mode=name},{Text(name)})
-        if(mode=="List") TextButton({cursors=longArrayOf(Long.MAX_VALUE);retry++}) { Text("Latest") }
+        for(name in listOf("Chart","List","Cells")) FilterChip(mode==name,{cursors=longArrayOf(Long.MAX_VALUE);mode=name},{Text(name)})
+        if(mode!="Chart") TextButton({cursors=longArrayOf(Long.MAX_VALUE);retry++}) { Text("Latest") }
     }
-    if(mode!="List") {
+    if(mode=="Chart") {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             key(retry) {
                 Timeline(false,filters={
@@ -103,15 +103,17 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
     LazyColumn(Modifier.fillMaxSize(),state=list,verticalArrangement=Arrangement.spacedBy(12.dp),
         contentPadding=PaddingValues(vertical=12.dp)) {
         item {
-            Panel("Signal history") {
+            Panel(if(mode=="Cells") "Serving cell changes" else "Signal history") {
+                if(mode=="Cells") Text("Times show when a change was first seen. Two cells can share a tower.",color=muted,fontSize=12.sp)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                    if(mode=="List") TextButton({cursors=cursors.copyOf(cursors.size-1)},enabled=cursors.size>1 && data!=null) {Text("‹ Newer")}
+                    TextButton({cursors=cursors.copyOf(cursors.size-1)},enabled=cursors.size>1 && data!=null) {Text("‹ Newer")}
                     Text("Page ${cursors.size}")
-                    if(mode=="List") TextButton({cursors=cursors+page.last().first},enabled=data.orEmpty().size>60) {Text("Older ›")}
+                    TextButton({cursors=cursors+page.last().first},enabled=data.orEmpty().size>60) {Text("Older ›")}
                 }
                 when {
                     failed -> TextButton({retry++}) {Text("Could not read history. Retry")}
                     data==null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    page.isEmpty() && mode=="Cells" -> Text("No changes recorded. Enable Include location. Android 11+ must report the serving cell.",color=muted)
                     page.isEmpty() -> Text("No readings here yet. Check phone access or refresh with Latest.",color=muted)
                     else -> Text(clock(page.last().first)+"  –  "+clock(page.first().first),color=muted,fontSize=13.sp)
                 }
@@ -126,8 +128,17 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
             items(page,key={it.first}) { (time,items) ->
                 Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text(clock(time),color=muted,fontSize=12.sp)
-                    items.forEach { Text(summary(it),color=if(it.has("slot")) ink(it.optInt("slot")) else carbonBlue) }
-                    gaps[time]?.let { previous ->
+                    if(mode=="Cells") items.forEach { sample ->
+                        val location=sample.optJSONObject("location")
+                        Text("SIM ${sample.getInt("slot")} · ${sample.getString("carrier")}",color=ink(sample.getInt("slot")))
+                        Text("From  "+sample.getString("previousCell"),color=muted)
+                        Text("To      "+sample.getString("cell"))
+                        Text(if(location==null) "No GPS fix" else
+                            "%.6f, %.6f".format(location.getDouble("latitude"),location.getDouble("longitude"))+
+                            if(location.has("accuracyMeters")) "  ±%.0f m".format(location.getDouble("accuracyMeters")) else "",
+                            color=muted,fontSize=13.sp)
+                    } else items.forEach { Text(summary(it),color=if(it.has("slot")) ink(it.optInt("slot")) else carbonBlue) }
+                    if(mode=="List") gaps[time]?.let { previous ->
                         Text("Recording gap · ${clock(previous)} – ${clock(time)}",color=muted,fontSize=12.sp)
                     }
                     HorizontalDivider(color=muted.copy(alpha=.18f))

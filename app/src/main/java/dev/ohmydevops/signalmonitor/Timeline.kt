@@ -110,7 +110,6 @@ internal fun connected(a:Long,b:Long,seconds:Int) = b-a in 1..(seconds*1000L+350
     var choosing by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal=if(map) 12.dp else 0.dp),horizontalArrangement=Arrangement.SpaceBetween) {
         if(map) FilterChip(live,{live=true},{Text("Live")})
-        if(live) FilterChip(following,{following=!following},{Text(if(following) "Locked" else "Follow GPS")})
         TextButton({choosing=true}) {
             Text(if(live) "History ▾" else window.label+" · "+(if(step==0) "All" else "$step min")+" · Filters ▾")
         }
@@ -168,7 +167,7 @@ internal fun connected(a:Long,b:Long,seconds:Int) = b-a in 1..(seconds*1000L+350
         data.isEmpty() && live && following && preview!=null -> {
             val location=requireNotNull(preview)
             val temporary=listOf(location.getLong("fixEpochMillis") to listOf(JSONObject().put("location",location)))
-            RouteMap(temporary,0L,true,true,{following=false},location) {}
+            RouteMap(temporary,0L,true,true,{following=it},location) {}
         }
         data.isEmpty() && live -> {
             val status by Gps.status.collectAsState()
@@ -179,15 +178,15 @@ internal fun connected(a:Long,b:Long,seconds:Int) = b-a in 1..(seconds*1000L+350
                     Text(if(enabled) "Waiting for a fresh GPS fix · every ${seconds}s"
                          else "Turn on Include location to see new readings here.",color=muted)
                     if(!enabled) Button(openSettings) { Text("Open settings") }
-                    if(live) FilterChip(following,{following=!following},{Text(if(following) "Locked" else "Follow GPS")})
-        TextButton({choosing=true}) { Text("View a saved route") }
+                    if(enabled) FollowButton(following) { following=it }
+                    TextButton({choosing=true}) { Text("View a saved route") }
                 }
             }
         }
         data.isEmpty() && !map -> Text(clock(start)+" – "+clock(end-1)+" · No records in this range.",color=muted)
         data.isEmpty() -> Text("No GPS points in this range.",Modifier.padding(16.dp),color=muted)
         map -> key(start,step,live) {
-            RouteMap(if(live) data else data.asReversed(),if(live) 0 else step*60000L,live,live && following,{following=false},preview) { time ->
+            RouteMap(if(live) data else data.asReversed(),if(live) 0 else step*60000L,live,live && following,{following=it},preview) { time ->
                 val bucket=step*60000L
                 val bucketStart=start+(time-start)/bucket*bucket
                 resolution=0
