@@ -1,6 +1,6 @@
 # ADB Signal Monitor
 
-Compare two Android SIMs in real time, track signal quality and test internet speed from your phone. Runs locally on Windows, macOS and Linux.
+Monitor your Android phone’s signal quality, battery, CPU and memory in real time. Track network history and test internet speed from the phone. Runs locally on Windows, macOS and Linux.
 
 [Preview](https://ohmydevops.github.io/adb-signal-monitor/) · [Download ZIP](https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip) · [فارسی](README.fa.md)
 
