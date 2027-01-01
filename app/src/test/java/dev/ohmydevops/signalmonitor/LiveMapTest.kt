@@ -4,6 +4,23 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class LiveMapTest {
+    @Test fun decimalLimitsCanExceedOneGigabyte() {
+        assertEquals(defaultLimit,parseLimit("512","MB"))
+        assertEquals(2_750_000_000L,parseLimit("2.75","GB"))
+        assertEquals(1_000_000L,parseLimit("0,001","GB"))
+        for(bad in listOf("0","-1","1e99","NaN","99999999999999999")) assertNull(parseLimit(bad,"GB"))
+    }
+
+    @Test fun localDaysMeetAtMidnightEvenWhenClocksChange() {
+        val zone=java.time.ZoneId.of("America/New_York")
+        for((day,hours) in listOf("2026-03-08" to 23,"2026-11-01" to 25,"2026-02-01" to 24)) {
+            val date=java.time.LocalDate.parse(day)
+            val (a,b)=dayBounds(date,zone)
+            assertEquals(hours*3600000L,b-a)
+            assertEquals(b,dayBounds(date.plusDays(1),zone).first)
+        }
+    }
+
     @Test fun fullCircleRequiresOneObservedAndOneActiveSim() {
         assertEquals(1,fullCircleSlot(1,1))
         assertEquals(2,fullCircleSlot(2,1))

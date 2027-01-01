@@ -8,6 +8,10 @@ class CellHistoryTest {
     @Test fun halvesFollowSlotsEvenWhenOneIsMissing() {
         val right=JSONObject().put("slot",2).put("rsrqDb",-16).put("previousCell","A")
         val left=JSONObject().put("slot",1).put("rsrqDb",-9)
+        check(mapPin(listOf(right)).singleSlot==2)
+        check(mapPin(listOf(left)).singleSlot==1)
+        check(mapPin(listOf(right,left)).singleSlot==null)
+        check(mapPin(listOf(right.put("activeSimCount",2))).singleSlot==null)
         check(simHalf(listOf(right,left),1)==SimHalf(Pin.GOOD,false))
         check(simHalf(listOf(left,right),2)==SimHalf(Pin.POOR,true))
         check(simHalf(listOf(right),1)==SimHalf(Pin.UNKNOWN,false))

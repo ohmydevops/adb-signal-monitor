@@ -86,7 +86,7 @@ class MainActivity:ComponentActivity() {
     val points by Monitor.samples.collectAsState()
     val recording by Monitor.recording.collectAsState()
     val last=points.lastOrNull()
-    val tabs=listOf("Overview","Details","History","Speed test","Settings","Learn","Map")
+    val tabs=listOf("Overview","Details","History","Speed test","Settings","Learn","Live map")
     var tab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(tab) { Monitor.update(c,overview=tab==0 || tab==6) }
     val permission=rememberLauncherForActivityResult(RequestPermission()) {}
@@ -132,7 +132,14 @@ class MainActivity:ComponentActivity() {
             else if(tab<=1) Text(when { last==null -> "Loading"; last.error!=null -> "No data"; recording -> "● Recording"; else -> "● Live" },color=carbonBlue)
         }
         Column(Modifier.fillMaxSize().reveal(tab)) {
-            if(tab==6) Timeline(true,openSettings={tab=4}) { _,_,_,_ -> } else if(tab==5) Guide() else if(tab==2) History() else
+            if(tab==6) {
+                var active by remember { mutableStateOf(false) }
+                androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
+                    active=true
+                    onStopOrDispose { active=false }
+                }
+                if(active) Timeline(true,live=true,openSettings={tab=4}) { _,_,_,_ -> }
+            } else if(tab==5) Guide() else if(tab==2) History() else
             key(tab) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical=12.dp),
                     verticalArrangement=Arrangement.spacedBy(14.dp)) {
@@ -258,15 +265,23 @@ class MainActivity:ComponentActivity() {
     val ram=ActivityManager.MemoryInfo().also { c.getSystemService(ActivityManager::class.java)?.getMemoryInfo(it) }
     val disk=StatFs(c.filesDir.path)
     Panel(Build.MODEL) {
+        Text("Android "+Build.VERSION.RELEASE+"  ·  "+Runtime.getRuntime().availableProcessors()+" CPU cores available",color=muted,fontSize=13.sp)
         Meter("RAM",ram.totalMem,ram.availMem,carbonBlue)
         Meter("Storage",disk.totalBytes,disk.availableBytes,Color(0xff9baeff))
         HorizontalDivider(color=muted.copy(alpha=.16f))
         Line("CPU",if(Build.VERSION.SDK_INT>=31 && Build.SOC_MODEL!=Build.UNKNOWN) Build.SOC_MODEL else Build.SUPPORTED_ABIS.firstOrNull())
-        Line("Cores available to app",Runtime.getRuntime().availableProcessors())
         Line("Battery",battery?.let { b ->
             val scale=b.getIntExtra("scale",0)
             val level=b.getIntExtra("level",-1)
-            if(scale>0 && level in 0..scale) "${100*level/scale}%" else null
+            if(scale>0 && level in 0..scale) {
+                val state=when(b.getIntExtra("status",-1)) {
+                    BatteryManager.BATTERY_STATUS_CHARGING -> " · Charging"
+                    BatteryManager.BATTERY_STATUS_FULL -> " · Full"
+                    BatteryManager.BATTERY_STATUS_DISCHARGING -> " · Discharging"
+                    else -> ""
+                }
+                "${100*level/scale}%$state"
+            } else null
         })
         Line("Battery temperature",battery?.takeIf { it.hasExtra("temperature") }?.let { "${it.getIntExtra("temperature",0)/10f} °C" })
         Line("Internet route",route(c,c.getSystemService(ConnectivityManager::class.java)?.activeNetwork))
@@ -277,10 +292,11 @@ class MainActivity:ComponentActivity() {
     if(total<=0 || available !in 0..total) { Line(label,null); return }
     val used=total-available
     val fraction=used.toFloat()/total
+    val fill by animateFloatAsState(fraction,tween(280),label=label)
     Column(verticalArrangement=Arrangement.spacedBy(7.dp)) {
         Line(label,"%.1f / %.1f GiB".format(used/1073741824.0,total/1073741824.0))
         Box(Modifier.fillMaxWidth().height(7.dp).background(muted.copy(alpha=.17f),CircleShape)) {
-            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(tint,CircleShape))
+            Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(tint,CircleShape))
         }
         Text("%.0f%% used   ·   %.1f GiB available".format(100*fraction,available/1073741824.0),fontSize=12.sp,color=muted)
     }
@@ -376,8 +392,19 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
     val notify=rememberLauncherForActivityResult(RequestPermission()) { if(it) start() else message="Enable notifications to use the Stop action." }
     val gps by Gps.enabled.collectAsState()
     val gpsStatus by Gps.status.collectAsState()
+    fun enableLocation() {
+        Gps.start(c)
+        if(recording && Gps.enabled.value) start()
+    }
+    var backgroundAllowed by remember { mutableStateOf(Gps.backgroundAllowed(c)) }
+    val owner=LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            backgroundAllowed=Gps.backgroundAllowed(c)
+        }
+    }
     val location=rememberLauncherForActivityResult(RequestMultiplePermissions()) {
-        if(Gps.allowed(c)) Gps.start(c) else message="Precise location denied. Signal recording still works."
+        if(Gps.allowed(c)) enableLocation() else message="Precise location denied. Signal recording still works."
     }
     val seconds by Monitor.seconds.collectAsState()
     Panel("Recording") {
@@ -397,7 +424,7 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
                 else start()
             },enabled=ready||recording)
         }
-        Text("Stop from the notification. Reopen after updates for GPS.",color=muted)
+        Text("Stop from the recording notification.",color=muted)
         if(!ready) Text("Allow phone access and check your SIM in Overview.",color=carbonBlue)
     }
     Panel("GPS · $gpsStatus") {
@@ -405,18 +432,30 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
             Text("Include location",Modifier.weight(1f))
             Switch(gps,{ on ->
                 if(!on) { Gps.stop(); if(recording) start() }
-                else if(Gps.allowed(c)) Gps.start(c)
+                else if(Gps.allowed(c)) enableLocation()
                 else location.launch(arrayOf(ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION))
-            },enabled=!recording || gps)
+            })
         }
-        Text(if(recording && !gps) "Stop recording before enabling GPS." else
-            "Includes GPS and serving cell IDs in history and exports. Uses extra battery.",color=muted)
+        Text("Includes GPS and serving cell IDs in history and exports. Uses extra battery.",color=muted)
+        if(gps && !backgroundAllowed) {
+            Text("After an update, open the app to resume GPS. For automatic recovery, choose Permissions → Location → Allow all the time. This allows location access in the background.",color=muted)
+            TextButton({
+                c.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:"+c.packageName)))
+            }) { Text("Location settings") }
+        }
     }
     var days by rememberSaveable { mutableStateOf(prefs.getInt("days",30).toString()) }
     var clear by remember { mutableStateOf(false) }
+    val initial=prefs.getLong("limitBytes",defaultLimit)
+    var unit by rememberSaveable { mutableStateOf(prefs.getString("limitUnit","MB") ?: "MB") }
+    var amount by rememberSaveable { mutableStateOf(initial.toBigDecimal().movePointLeft(if(unit=="GB") 9 else 6).stripTrailingZeros().toPlainString()) }
+    val limit=parseLimit(amount,unit)
+    var confirmLimit by remember { mutableStateOf(false) }
     var size by remember { mutableStateOf("…") }
     fun refresh() {
-        size="%.2f MiB".format(c.getDatabasePath("monitor.db").length()/1048576.0)
+        val cache=java.io.File(c.cacheDir,"streets").listFiles()?.sumOf { it.length() } ?: 0L
+        size="%.2f MB".format((c.getDatabasePath("monitor.db").length()+cache)/1e6)
     }
     LaunchedEffect(Unit) { refresh() }
     fun runTask(action:()->Unit) {
@@ -437,13 +476,30 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
     }
     androidx.compose.animation.AnimatedVisibility(visible=storage) {
         Panel("Local storage") {
-            Line("Database",size)
+            Line("History and map cache",size)
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(amount,{amount=it},Modifier.weight(1f),label={Text("Limit")},singleLine=true,
+                    isError=limit==null,keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType=androidx.compose.ui.text.input.KeyboardType.Decimal))
+                for(u in listOf("MB","GB")) FilterChip(u==unit,{unit=u},{Text(u)})
+            }
+            if(limit==null) Text("Enter at least 1 MB.",color=muted)
             OutlinedTextField(days,{days=it},label={Text("Keep history for 1–365 days")},singleLine=true)
-            Text("Saving deletes older records. Exports include timestamps, carriers, readings and any saved GPS locations.",color=muted)
-            Button({
-                val n=days.toInt()
-                runTask { prefs.edit().putInt("days",n).apply(); Monitor.db.prune(n) }
-            },enabled=(days.toIntOrNull()?:0) in 1..365) { Text("Save retention") }
+            Text("The oldest readings expire when either limit is reached. Export first to keep a copy.",color=muted)
+            Button({confirmLimit=true},enabled=limit!=null && (days.toIntOrNull()?:0) in 1..365) { Text("Save limits") }
+            if(confirmLimit && limit!=null) AlertDialog(onDismissRequest={confirmLimit=false},
+                title={Text("Apply storage limits?")},
+                text={Text("Keep up to $days days within $amount $unit. Older records may be permanently deleted now.")},
+                confirmButton={TextButton({
+                    confirmLimit=false
+                    val n=days.toInt()
+                    val selectedUnit=unit
+                    runTask {
+                        Monitor.db.retention(n,limit)
+                        prefs.edit().putString("limitUnit",selectedUnit).apply()
+                    }
+                }) { Text("Apply") }},
+                dismissButton={TextButton({confirmLimit=false}) { Text("Cancel") }})
             OutlinedButton({export.launch("signal-history.json")}) { Text("Export JSON") }
             TextButton({clear=true}) { Text("Clear history",color=Color(0xffff9999)) }
         }

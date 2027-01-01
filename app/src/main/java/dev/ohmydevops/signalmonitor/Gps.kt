@@ -19,6 +19,9 @@ internal object Gps : LocationListener {
     private var manager:LocationManager?=null
 
     fun allowed(c:Context)=c.checkSelfPermission(ACCESS_FINE_LOCATION)==PERMISSION_GRANTED
+    fun backgroundAllowed(c:Context)=Build.VERSION.SDK_INT<29 ||
+        c.checkSelfPermission(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)==PERMISSION_GRANTED
+
     fun start(c:Context) {
         if(c.checkSelfPermission(ACCESS_FINE_LOCATION)!=PERMISSION_GRANTED) { status.value="Precise location is required"; return }
         val lm=c.applicationContext.getSystemService(LocationManager::class.java) ?: return

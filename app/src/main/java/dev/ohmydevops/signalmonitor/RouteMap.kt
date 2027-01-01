@@ -102,7 +102,7 @@ private fun Tile.bitmap(dir:File):ImageBitmap {
         if(h.responseCode!=200) throw IOException("HTTP ${h.responseCode}")
         val bytes=h.inputStream.use { it.readBytes() }
         val image=BitmapFactory.decodeByteArray(bytes,0,bytes.size) ?: throw IOException("Invalid tile")
-        runCatching { dir.mkdirs(); file.writeBytes(bytes) }
+        runCatching { StreetCache.write(dir,file,bytes) }
         return image.asImageBitmap()
     } finally { h.disconnect() }
 }
@@ -204,8 +204,11 @@ internal fun mapPin(items:List<JSONObject>):MapPin {
 private val outline=Color(0xff102344)
 private fun DrawScope.signalPoint(pos:Offset,marker:MapPin,radius:Float,
     detailed:Boolean,labels:android.graphics.Paint?) {
-    drawCircle(Color.White,radius+2.4.dp.toPx(),pos)
-    drawCircle(outline,radius+1.4.dp.toPx(),pos)
+    if(detailed && radius<=4.dp.toPx()) drawCircle(outline,radius+.5.dp.toPx(),pos)
+    else {
+        drawCircle(Color.White,radius+2.4.dp.toPx(),pos)
+        drawCircle(outline,radius+1.4.dp.toPx(),pos)
+    }
     if(!detailed) {
         drawCircle(carbonBlue,radius,pos)
         return
@@ -377,17 +380,19 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean,zoom:Do
                 val detailed=camera.level>=15.5
                 fun point(i:Int,selectedPoint:Boolean) {
                     val pos=at(i)
+                    if(pos.x !in -100f..(size.width+100f) || pos.y !in -100f..(size.height+100f)) return
                     val room=42.dp.toPx()
                     val showLabel=camera.level>=17 && (selectedPoint ||
                         ((i==0 || (pos-at(i-1)).getDistance()>room) &&
                          (i==points.lastIndex || (pos-at(i+1)).getDistance()>room)))
                     val radius=when {
+                        !detailed && !live -> if(selectedPoint) 8.dp else 4.dp
                         !detailed -> if(selectedPoint) 5.dp else 3.dp
                         showLabel -> if(selectedPoint) 19.dp else 16.dp
                         selectedPoint -> 10.dp
                         else -> 6.dp
                     }.toPx()
-                    signalPoint(pos,pins[i],radius,detailed,if(showLabel) labelPaint else null)
+                    signalPoint(pos,pins[i],radius,detailed || !live,if(showLabel) labelPaint else null)
                 }
                 if(!transient) {
                     for(i in points.indices) if(i!=index) point(i,false)
@@ -472,7 +477,7 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean,zoom:Do
         }},confirmButton={ TextButton({details=false}) { Text("Done") } })
     if(layers) AlertDialog(onDismissRequest={layers=false},title={Text("Map layers")},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        Text("Zoom in for signal quality · RSRQ")
+        Text(if(live) "Zoom in for signal quality · RSRQ" else "Signal quality · RSRQ")
         Text(pins[index].singleSlot?.let { "Full circle · SIM $it" } ?: "Left half · S1     Right half · S2",color=muted)
         Text("● Good    ≥ −10 dB",color=Pin.GOOD.color)
         Text("● Fair       −15 to below −10 dB",color=Pin.FAIR.color)

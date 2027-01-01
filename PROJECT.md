@@ -22,3 +22,7 @@ Map markers show physical slots 1 and 2 on the left and right. Plain overview do
 ## Map markers and motion
 
 Record the active subscription count with each radio reading. Legacy rows infer the SIM layout from the slots present at that timestamp. Animate the chart viewport and map camera while preserving measured values, gaps and route order. Direct touch gestures bypass camera easing.
+
+History owns saved map routes and local calendar dates, including 23- and 25-hour days. Live map starts a fresh view each time it becomes visible. List pagination applies the time and SIM predicates before selecting timestamps.
+
+The 512 MB default covers SQLite history and stored street tiles. External exports and transient SQLite journals are outside that budget. Evict complete timestamps. Only resume a previously active recorder on the same boot. Automatic GPS recovery on Android 10+ requires separately granted background location access. Signal-only recovery must still work without it.

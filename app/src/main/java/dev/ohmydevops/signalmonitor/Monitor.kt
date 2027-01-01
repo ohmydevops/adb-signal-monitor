@@ -90,12 +90,34 @@ fun radios(c:Context,includeCell:Boolean=false):List<Reading> {
 }
 
 class Archive(c:Context):SQLiteOpenHelper(c,"monitor.db",null,1) {
+    private val prefs=c.getSharedPreferences("prefs",0)
+    private val streets=java.io.File(c.cacheDir,"streets")
+    private lateinit var budget:HistoryBudget
+    private fun configure(db:SQLiteDatabase,limit:Long) {
+        StreetCache.resize(streets,limit)
+        budget=HistoryBudget(db,limit)
+        budget.applyLimit()
+    }
+    override fun onOpen(db:SQLiteDatabase) {
+        if(!db.isReadOnly) configure(db,prefs.getLong("limitBytes",defaultLimit))
+    }
+    @Synchronized fun retention(days:Int,limit:Long) {
+        require(days in 1..365 && limit>=1_000_000L)
+        prune(days)
+        configure(writableDatabase,limit)
+        prefs.edit().putInt("days",days).putLong("limitBytes",limit).apply()
+    }
     override fun onCreate(db:SQLiteDatabase) {
         db.execSQL("CREATE TABLE history(time INTEGER,slot INTEGER,data TEXT,PRIMARY KEY(time,slot)) WITHOUT ROWID")
     }
     override fun onUpgrade(db:SQLiteDatabase,old:Int,new:Int) = error("Missing migration")
-    fun save(time:Long,slot:Int,data:JSONObject) {
-        writableDatabase.execSQL("INSERT OR REPLACE INTO history VALUES(?,?,?)",arrayOf<Any>(time,slot,data.toString()))
+    @Synchronized fun save(time:Long,slot:Int,data:JSONObject) {
+        val db=writableDatabase
+        budget.makeRoom()
+        insert(db,time,slot,data)
+    }
+    private fun insert(db:SQLiteDatabase,time:Long,slot:Int,data:JSONObject) {
+        db.execSQL("INSERT OR REPLACE INTO history VALUES(?,?,?)",arrayOf<Any>(time,slot,data.toString()))
     }
     private var lastTime=0L
     private var cells=emptyMap<Int,ServingCell?>()
@@ -103,9 +125,10 @@ class Archive(c:Context):SQLiteOpenHelper(c,"monitor.db",null,1) {
         if(sims.isEmpty()) { cells=emptyMap(); return }
         val compare=!breakBefore && connected(lastTime,time,seconds)
         val db=writableDatabase
+        budget.makeRoom()
         db.beginTransaction()
         try {
-            for(sim in sims) save(time,sim.slot,sim.json().put("intervalSeconds",seconds).apply {
+            for(sim in sims) insert(db,time,sim.slot,sim.json().put("intervalSeconds",seconds).apply {
                 if(compare) previousCell(cells[sim.slot],sim.cell)?.let {
                     put("previousCell",it)
                     put("previousObservedAt",lastTime)
@@ -118,14 +141,20 @@ class Archive(c:Context):SQLiteOpenHelper(c,"monitor.db",null,1) {
         cells=sims.associate { it.slot to it.cell }
         lastTime=time
     }
-    fun prune(days:Int) {
+    @Synchronized fun prune(days:Int) {
         writableDatabase.delete("history","time < ?",arrayOf((System.currentTimeMillis()-86400000L*days.coerceIn(1,365)).toString()))
     }
-    fun recent(before:Long,changesOnly:Boolean=false):List<Pair<Long,JSONObject>> {
-        val filter=if(changesOnly) """AND slot>0 AND instr(data,'"previousCell":')>0""" else ""
+    fun slots(start:Long,end:Long):List<Int> = readableDatabase.rawQuery(
+        "SELECT DISTINCT slot FROM history WHERE time>=? AND time<? AND slot>0 ORDER BY slot",
+        arrayOf(start.toString(),end.toString())).use { cursor ->
+            buildList { while(cursor.moveToNext()) add(cursor.getInt(0)) }
+        }
+
+    fun recent(before:Long,changesOnly:Boolean=false,start:Long=0,slot:Int=0):List<Pair<Long,JSONObject>> {
+        val filter=if(slot>0) "AND slot=$slot" else if(changesOnly) """AND slot>0 AND instr(data,'"previousCell":')>0""" else ""
         return readableDatabase.rawQuery("""SELECT time,data FROM history WHERE time IN
-            (SELECT DISTINCT time FROM history WHERE time<? $filter ORDER BY time DESC LIMIT 61)
-            $filter ORDER BY time DESC,slot ASC""",arrayOf(before.toString())).use {
+            (SELECT DISTINCT time FROM history WHERE time>=? AND time<? $filter ORDER BY time DESC LIMIT 61)
+            $filter ORDER BY time DESC,slot ASC""",arrayOf(start.toString(),before.toString())).use {
             buildList { while(it.moveToNext()) add(it.getLong(0) to JSONObject(it.getString(1))) }
         }
     }

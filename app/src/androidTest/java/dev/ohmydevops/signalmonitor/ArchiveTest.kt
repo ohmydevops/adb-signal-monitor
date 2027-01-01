@@ -6,6 +6,26 @@ import org.json.JSONObject
 import java.io.StringWriter
 
 class ArchiveTest {
+    @Test fun archiveRollsOverWithoutSplittingSimPairs() {
+        val c=InstrumentationRegistry.getInstrumentation().targetContext
+        Archive(c).use { db ->
+            try {
+                db.clear()
+                db.retention(30,1_000_000L)
+                val sim=Reading(1,"Demo".repeat(250),"LTE",3,-87,-10,null,null)
+                val start=System.currentTimeMillis()
+                repeat(500) { db.saveSignals(start+it,listOf(sim,sim.copy(slot=2)),null) }
+                check(c.getDatabasePath("monitor.db").length()<=950_000L)
+                db.readableDatabase.rawQuery("SELECT min(time),max(time),min(n) FROM (SELECT time,count(*) n FROM history GROUP BY time)",null).use {
+                    check(it.moveToFirst() && it.getLong(0)>start && it.getLong(1)==start+499 && it.getInt(2)==2)
+                }
+            } finally {
+                db.clear()
+                db.retention(30,defaultLimit)
+            }
+        }
+    }
+
     @Test fun outagesAndUnrecordedDaysStayDistinct() {
         Archive(InstrumentationRegistry.getInstrumentation().targetContext).use { db ->
             db.clear()
@@ -37,6 +57,9 @@ class ArchiveTest {
             db.saveSignals(15000L,sims,fix)
             db.saveSignals(20000L,sims,null)
             db.saveSignals(300000L,sims,fix)
+            check(db.slots(10000,20000)==listOf(1,2))
+            check(db.recent(20000,start=10000,slot=2).map { it.first }==listOf(15000L,10000L))
+            check(db.recent(20000,start=10000,slot=2).all { it.second.getInt("slot")==2 })
             check(db.range(0,Window.MINUTE,false).size==3)
             check(db.range(0,Window.MINUTE,true).size==2)
             val map=db.range(0,Window.HOUR,true)

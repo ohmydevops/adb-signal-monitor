@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.text.DateFormat
+import java.util.Calendar
 import java.util.Date
 
 @Composable internal fun MenuIcon(index:Int,color:Color) {
@@ -47,6 +48,42 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
     "httpsMs" to "HTTPS · ms","variationMs" to "Variation · ms")
 
 
+@Composable private fun ListFilters(start:Long,end:Long,slot:Int,initial:List<Int>,dismiss:()->Unit,
+    apply:(Long,Long,Int)->Unit) {
+    val context=androidx.compose.ui.platform.LocalContext.current
+    var from by remember { mutableLongStateOf(start) }
+    var until by remember { mutableLongStateOf(end) }
+    var selected by remember { mutableIntStateOf(slot) }
+    val choices by produceState(initial,from,until) {
+        value=withContext(Dispatchers.IO) { Monitor.db.slots(from,until) }
+    }
+    fun choose(time:Long,done:(Long)->Unit) {
+        val cal=java.util.Calendar.getInstance()
+        if(time!=0L && time!=Long.MAX_VALUE) cal.timeInMillis=time
+        android.app.DatePickerDialog(context,{ _,year,month,day ->
+            android.app.TimePickerDialog(context,{ _,hour,minute ->
+                cal.set(year,month,day,hour,minute,0)
+                cal.set(java.util.Calendar.MILLISECOND,0)
+                done(cal.timeInMillis)
+            },cal.get(Calendar.HOUR_OF_DAY),cal.get(Calendar.MINUTE),true).show()
+        },cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show()
+    }
+    AlertDialog(onDismissRequest=dismiss,title={Text("List filters")},text={
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            TextButton({choose(from){from=it}}) {Text("From · "+if(from==0L) "Beginning" else clock(from))}
+            TextButton({choose(if(until==Long.MAX_VALUE) until else until-1){until=it+60000}}) {
+                Text("Through · "+if(until==Long.MAX_VALUE) "Latest" else clock(until-1))
+            }
+            if(from>=until) Text("Choose an end after the start.",color=muted)
+            if(choices.size>1) FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                for(sim in listOf(0)+choices) FilterChip(selected==sim || sim==0 && selected !in choices,
+                    {selected=sim},{Text(if(sim==0) "All" else "SIM $sim")})
+            }
+        }
+    },confirmButton={TextButton({apply(from,until,if(choices.size>1 && selected in choices) selected else 0)},enabled=from<until) {Text("Apply")}},
+        dismissButton={TextButton({apply(0,Long.MAX_VALUE,0)}) {Text("Reset")}})
+}
+
 @Composable internal fun History() {
     var cursors by rememberSaveable { mutableStateOf(longArrayOf(Long.MAX_VALUE)) }
     var mode by rememberSaveable { mutableStateOf("Chart") }
@@ -56,29 +93,63 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
     var failed by remember { mutableStateOf(false) }
     var data by remember { mutableStateOf<Groups?>(null) }
     val list=rememberLazyListState()
-    LaunchedEffect(cursors,retry,mode) {
-        if(mode=="Chart") return@LaunchedEffect
+    var startAt by rememberSaveable { mutableLongStateOf(0L) }
+    var endAt by rememberSaveable { mutableLongStateOf(Long.MAX_VALUE) }
+    var slot by rememberSaveable { mutableIntStateOf(0) }
+    var showFilters by remember { mutableStateOf(false) }
+    var available by remember { mutableStateOf(emptyList<Int>()) }
+    LaunchedEffect(cursors,retry,mode,startAt,endAt,slot) {
+        if(mode!="List" && mode!="Cells") return@LaunchedEffect
         val before=cursors.last()
         data=null
         failed=false
         list.scrollToItem(0)
         try {
+            val listing=mode=="List"
+            if(listing) {
+                available=withContext(Dispatchers.IO) {Monitor.db.slots(startAt,endAt)}
+                if(slot!=0 && (available.size<=1 || slot !in available)) {
+                    slot=0
+                    cursors=longArrayOf(Long.MAX_VALUE)
+                    return@LaunchedEffect
+                }
+            }
             data=withContext(Dispatchers.IO) {
-                Monitor.db.recent(before,mode=="Cells").groupBy({it.first},{it.second}).toList()
+                val entries=if(listing) Monitor.db.recent(minOf(before,endAt),start=startAt,slot=slot)
+                    else Monitor.db.recent(before,true)
+                entries.groupBy({it.first},{it.second}).toList()
             }
         } catch(e:CancellationException) { throw e }
         catch(e:Exception) { failed=true }
     }
     val page=data.orEmpty().take(60)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        for(name in listOf("Chart","List","Cells")) FilterChip(mode==name,{cursors=longArrayOf(Long.MAX_VALUE);mode=name},{Text(name)})
-        if(mode!="Chart") TextButton({cursors=longArrayOf(Long.MAX_VALUE);retry++}) { Text("Latest") }
+        for(name in listOf("Chart","List","Map","Cells")) FilterChip(mode==name,{cursors=longArrayOf(Long.MAX_VALUE);mode=name},{Text(name)})
+
+    }
+    if(mode=="Map") {
+        Column(Modifier.fillMaxSize().reveal(mode)) { Timeline(true) { _,_,_,_ -> } }
+        return
+    }
+    if(mode=="List" || mode=="Cells") Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+        if(mode=="List") TextButton({showFilters=true}) {
+            Text((if(startAt==0L && endAt==Long.MAX_VALUE) "All time" else "Custom range")+
+                (if(slot>0) " · SIM $slot" else "")+" · Filters ▾")
+        }
+        TextButton({cursors=longArrayOf(Long.MAX_VALUE);retry++}) { Text("Refresh") }
+    }
+    if(showFilters) ListFilters(startAt,endAt,slot,available,{showFilters=false}) { a,b,sim ->
+        startAt=a
+        endAt=b
+        slot=sim
+        cursors=longArrayOf(Long.MAX_VALUE)
+        showFilters=false
     }
     if(mode=="Chart") {
         Column(Modifier.fillMaxSize().reveal(mode).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             key(retry) {
-                Timeline(false,filters={
-                    Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Timeline(false,filters={ present ->
+                    if(present.size>1) Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         for(i in 1..2) FilterChip(slots and i!=0,{slots=slots xor i},{Text("SIM $i",color=ink(i))})
                     }
                     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -89,10 +160,12 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
                     }
                     }) { rows,start,window,step ->
                     Text(clock(start)+" – "+clock(start+window.duration-1),color=muted,fontSize=12.sp)
-                    Coverage(start,start+window.duration,slots)
-                    if(enabled==0) Text("Choose a measurement above.",color=muted)
+                    val observed=remember(rows) { rows.flatMap { it.second }.map { it.optInt("slot",0) }.filter { it>0 }.toSet() }
+                    val visible=observed.singleOrNull() ?: slots
+                    Coverage(start,start+window.duration,visible)
+                    if(enabled==0) Text("Choose a measurement in Filters.",color=muted)
                     metrics.keys.forEachIndexed { i,metric ->
-                        if(enabled and (1 shl i)!=0) Plot(rows,metric,slots,start,window,step)
+                        if(enabled and (1 shl i)!=0) Plot(rows,metric,visible,start,window,step)
                     }
                 }
             }
@@ -114,7 +187,7 @@ private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · 
                     failed -> TextButton({retry++}) {Text("Could not read history. Retry")}
                     data==null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     page.isEmpty() && mode=="Cells" -> Text("No changes recorded. Enable Include location. Android 11+ must report the serving cell.",color=muted)
-                    page.isEmpty() -> Text("No readings here yet. Check phone access or refresh with Latest.",color=muted)
+                    page.isEmpty() -> Text("No readings in this range.",color=muted)
                     else -> Text(clock(page.last().first)+"  –  "+clock(page.first().first),color=muted,fontSize=13.sp)
                 }
             }

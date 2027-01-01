@@ -4,6 +4,7 @@
   "android.permission.READ_PHONE_NUMBERS": "Show the Android-reported data SIM number only on request, without saving or exporting it.",
   "android.permission.ACCESS_COARSE_LOCATION": "Requested with precise permission as required by Android. Approximate-only access does not enable GPS recording.",
   "android.permission.ACCESS_FINE_LOCATION": "Optional GPS fixes and serving cell identity for local signal history after location opt-in.",
+  "android.permission.ACCESS_BACKGROUND_LOCATION": "Optional. Resume location after an in-place upgrade only for an already running GPS recording. Requires user approval in Android settings.",
   "android.permission.FOREGROUND_SERVICE_LOCATION": "Keep a user-started GPS and signal recording session active with a visible notification.",
   "android.permission.INTERNET": "Run a user-requested speed test.",
   "android.permission.ACCESS_NETWORK_STATE": "Identify the network used for a speed test.",
