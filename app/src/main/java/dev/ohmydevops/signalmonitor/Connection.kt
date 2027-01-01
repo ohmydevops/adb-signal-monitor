@@ -46,7 +46,7 @@ internal fun connection(c:Context, reveal:Boolean):Connection {
         val manager=c.getSystemService(SubscriptionManager::class.java) ?: return state
         val id=if(Build.VERSION.SDK_INT>=30) SubscriptionManager.getActiveDataSubscriptionId()
                else SubscriptionManager.getDefaultDataSubscriptionId()
-        if(!SubscriptionManager.isValidSubscriptionId(id)) return state
+        if(id<0) return state
         val sub=manager.getActiveSubscriptionInfo(id) ?: return state
         val slot=sub.simSlotIndex+1
         if(slot<1) return state

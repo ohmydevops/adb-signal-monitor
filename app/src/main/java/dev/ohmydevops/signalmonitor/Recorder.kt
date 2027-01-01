@@ -41,6 +41,7 @@ object Monitor {
         live.value=visible && dashboard
         background?.let { recording.value=it }
         if(!visible && !recording.value) {
+            if(Gps.enabled.value) Gps.stop()
             job?.cancel()
             job=null
             return
@@ -59,7 +60,10 @@ object Monitor {
                     }
                     val sims=radios(app)
                     ensureActive()
-                    if(save) sims.forEach { db.save(now,it.slot,it.json()) }
+                    if(save) {
+                        val fix=Gps.sample(app,start)
+                        db.saveSignals(now,sims,fix)
+                    }
                     Snapshot(now,sims,if(sims.isEmpty()) "No active SIM detected" else null)
                 } catch(e:SecurityException) {
                     Snapshot(now,emptyList(),"Phone permission required")
@@ -89,16 +93,28 @@ class Recorder:Service() {
         val nm=getSystemService(NotificationManager::class.java)!!
         nm.createNotificationChannel(NotificationChannel("signal","Signal recording",NotificationManager.IMPORTANCE_LOW))
         val stop=PendingIntent.getService(this,0,Intent(this,Recorder::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
+        val gps=Gps.enabled.value && Gps.allowed(this)
         val note=Notification.Builder(this,"signal").setSmallIcon(R.drawable.mark)
-            .setContentTitle("Recording signal every 5 seconds").setContentText("Saved on this phone")
+            .setContentTitle("Recording signal every 5 seconds").setContentText(if(gps) "Signal and GPS · Saved on this phone" else "Saved on this phone")
             .setContentIntent(PendingIntent.getActivity(this,1,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true).addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?,"Stop",stop).build()).build()
-        if(Build.VERSION.SDK_INT>=34) startForeground(1,note,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        else startForeground(1,note)
+        val special=if(Build.VERSION.SDK_INT>=34) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        try {
+            if(gps && Build.VERSION.SDK_INT>=29) {
+                startForeground(1,note,special or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            } else if(Build.VERSION.SDK_INT>=34) startForeground(1,note,special)
+            else if(Build.VERSION.SDK_INT>=29) startForeground(1,note,0)
+            else startForeground(1,note)
+        } catch(e:SecurityException) {
+            Gps.stop()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         Monitor.update(this,background=true)
         return START_NOT_STICKY
     }
     override fun onDestroy() {
+        Gps.stop()
         Monitor.update(this,background=false)
         super.onDestroy()
     }

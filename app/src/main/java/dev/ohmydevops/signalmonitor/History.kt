@@ -43,18 +43,19 @@ import java.util.Date
 private val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ · dB",
     "snrDb" to "RSSNR / SINR · dB","rssiDbm" to "RSSI · dBm","bars" to "Signal bars",
     "downMbps" to "Download · Mbps","upMbps" to "Upload · Mbps")
-private typealias Groups=List<Pair<Long,List<JSONObject>>>
+
 
 @Composable internal fun History() {
     var cursors by rememberSaveable { mutableStateOf(longArrayOf(Long.MAX_VALUE)) }
-    var chart by rememberSaveable { mutableStateOf(true) }
+    var mode by rememberSaveable { mutableStateOf("Chart") }
     var enabled by rememberSaveable { mutableIntStateOf(1) }
     var slots by rememberSaveable { mutableIntStateOf(3) }
     var retry by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
     var data by remember { mutableStateOf<Groups?>(null) }
     val list=rememberLazyListState()
-    LaunchedEffect(cursors,retry) {
+    LaunchedEffect(cursors,retry,mode) {
+        if(mode!="List") return@LaunchedEffect
         val before=cursors.last()
         data=null
         failed=false
@@ -67,15 +68,37 @@ private typealias Groups=List<Pair<Long,List<JSONObject>>>
         catch(e:Exception) { failed=true }
     }
     val page=data.orEmpty().take(60)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        for(name in listOf("Chart","Map","List")) FilterChip(mode==name,{mode=name},{Text(name)})
+        TextButton({cursors=longArrayOf(Long.MAX_VALUE);retry++}) { Text("Latest") }
+    }
+    if(mode!="List") {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            key(retry) {
+                Timeline(mode=="Map") { rows,start,window ->
+                    Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        for(i in 1..2) FilterChip(slots and i!=0,{slots=slots xor i},{Text("SIM $i",color=ink(i))})
+                    }
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        metrics.values.forEachIndexed { i,name ->
+                            val flag=1 shl i
+                            FilterChip(enabled and flag!=0,{enabled=enabled xor flag},{Text(name.substringBefore(" ·"))})
+                        }
+                    }
+                    if(enabled==0) Text("Choose a measurement above.",color=muted)
+                    metrics.keys.forEachIndexed { i,metric ->
+                        if(enabled and (1 shl i)!=0) Plot(rows,metric,slots,start,window)
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+        return
+    }
     LazyColumn(Modifier.fillMaxSize(),state=list,verticalArrangement=Arrangement.spacedBy(12.dp),
         contentPadding=PaddingValues(vertical=12.dp)) {
         item {
             Panel("Signal history") {
-                Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    FilterChip(chart,{chart=true},{Text("Chart")})
-                    FilterChip(!chart,{chart=false},{Text("List")})
-                    TextButton({cursors=longArrayOf(Long.MAX_VALUE);retry++}) { Text("Latest") }
-                }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                     TextButton({cursors=cursors.copyOf(cursors.size-1)},enabled=cursors.size>1 && data!=null) {Text("‹ Newer")}
                     Text("Page ${cursors.size}")
@@ -89,25 +112,7 @@ private typealias Groups=List<Pair<Long,List<JSONObject>>>
                 }
             }
         }
-        if(page.isNotEmpty() && chart) {
-            item {
-                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                    for(i in 1..2) FilterChip(slots and i!=0,{slots=slots xor i},{Text("SIM $i",color=ink(i))})
-                }
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    metrics.values.forEachIndexed { i,name ->
-                        val flag=1 shl i
-                        FilterChip(enabled and flag!=0,{enabled=enabled xor flag},{Text(name.substringBefore(" ·"))})
-                    }
-                }
-                if(enabled==0) Text("Choose a measurement above.",color=muted)
-            }
-            metrics.keys.forEachIndexed { i,metric ->
-                if(enabled and (1 shl i)!=0) item(key=metric) {
-                    Plot(page,metric,slots)
-                }
-            }
-        } else if(!chart) {
+        if(page.isNotEmpty()) {
             items(page,key={it.first}) { (time,items) ->
                 Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text(clock(time),color=muted,fontSize=12.sp)
@@ -119,12 +124,11 @@ private typealias Groups=List<Pair<Long,List<JSONObject>>>
     }
 }
 
-@Composable private fun Plot(page:Groups,key:String,slots:Int) {
+@Composable private fun Plot(page:Groups,key:String,slots:Int,start:Long,window:Window) {
     val speed=key.endsWith("Mbps")
     val tracks=if(speed) listOf(0) else (1..2).filter { slots and it!=0 }
     val rows=page.asReversed()
-    val start=rows.first().first
-    val end=rows.last().first
+    val end=start+window.duration
     val series=tracks.associateWith { slot ->
         rows.mapNotNull { (t,items) ->
             val sample=items.find { it.optInt("slot",0)==slot && it.has(key) }
@@ -141,7 +145,7 @@ private typealias Groups=List<Pair<Long,List<JSONObject>>>
             val pad=maxOf(.1f,(high-low)*.1f)
             val top=high+pad
             val bottom=low-pad
-            Text("Min %.1f   ·   Max %.1f".format(low,high),color=muted,fontSize=13.sp)
+            Text("Shown min %.1f   ·   max %.1f".format(low,high),color=muted,fontSize=13.sp)
             Canvas(Modifier.fillMaxWidth().height(152.dp).semantics {contentDescription=metrics.getValue(key)}) {
                 repeat(5) { val y=size.height*it/4; drawLine(muted.copy(alpha=.16f),Offset(0f,y),Offset(size.width,y)) }
                 series.forEach { (slot,points) ->
@@ -151,14 +155,14 @@ private typealias Groups=List<Pair<Long,List<JSONObject>>>
                     for((t,value) in points) {
                         val x=if(end==start) size.width/2 else size.width*(t-start)/(end-start)
                         val pos=Offset(x,size.height*(top-value)/(top-bottom))
-                        if(!speed && t-previous<9000) last?.let { drawLine(color,it,pos,2.dp.toPx()) }
-                        drawCircle(color,if(speed) 4.dp.toPx() else 2.dp.toPx(),pos)
+                        if(!speed && window.step==0 && t-previous<9000) last?.let { drawLine(color,it,pos,2.dp.toPx()) }
+                        drawCircle(color,if(speed || window.step>0) 4.dp.toPx() else 2.dp.toPx(),pos)
                         last=pos
                         previous=t
                     }
                 }
             }
-            val format=DateFormat.getTimeInstance(DateFormat.MEDIUM)
+            val format=if(window.minutes>=1440) DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT) else DateFormat.getTimeInstance(DateFormat.MEDIUM)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                 for(t in listOf(start,end)) Text(format.format(Date(t)),fontSize=12.sp,color=muted)
             }

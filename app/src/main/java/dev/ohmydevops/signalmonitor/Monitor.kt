@@ -76,6 +76,15 @@ class Archive(c:Context):SQLiteOpenHelper(c,"monitor.db",null,1) {
     fun save(time:Long,slot:Int,data:JSONObject) {
         writableDatabase.execSQL("INSERT OR REPLACE INTO history VALUES(?,?,?)",arrayOf<Any>(time,slot,data.toString()))
     }
+    fun saveSignals(time:Long,sims:List<Reading>,fix:JSONObject?) {
+        if(sims.isEmpty()) return
+        val db=writableDatabase
+        db.beginTransaction()
+        try {
+            for(sim in sims) save(time,sim.slot,sim.json().apply { if(fix!=null) put("location",fix) })
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
     fun prune(days:Int) {
         writableDatabase.delete("history","time < ?",arrayOf((System.currentTimeMillis()-86400000L*days.coerceIn(1,365)).toString()))
     }

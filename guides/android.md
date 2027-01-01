@@ -10,3 +10,9 @@ Download the signed APK from [Releases](https://github.com/ohmydevops/adb-signal
 [Build from source](../docs/DEVELOPMENT.md) · [Back to project](../README.md)
 
 Speed test refreshes the app's route, Android validation status and data SIM every second while visible. Android 8–10 show the preferred data SIM. The optional Show SIM number action requests phone number access. Numbers may be missing or outdated and are excluded from storage and exports. The response count covers five short HTTPS requests, not packet loss.
+
+### Signal map
+
+Turn on **Settings → Include location** and allow precise access before starting a recording. The setting is off by default. Start background recording while the app is visible to keep collecting after leaving it. GPS uses additional power. Every five seconds the app saves available SIM measurements together with a GPS fix at most five seconds old, if available. Missing fixes are omitted. Exports contain any recorded coordinates, accuracy when reported, and GPS fix times. Review files before sharing.
+
+In **History → Map**, pick a start time and duration. One and five minutes show every location. One hour shows the last recorded location in each five-minute interval. Longer ranges use wider intervals. Select a point or step between times to view the SIM readings. The chart samples the last signal and speed test separately, including times without GPS. Street tiles are optional and disclose the viewed area to OpenStreetMap. The offline plot works without tiles.

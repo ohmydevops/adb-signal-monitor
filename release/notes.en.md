@@ -1,1 +1,1 @@
-Track the current internet route, VPN and data SIM. Check HTTPS response times and variation alongside download and upload speeds. A carbon blue theme improves contrast. Showing a SIM number is optional.
+Opt in to GPS in Settings to save fresh fixes alongside signal samples. History now includes a time-range picker, interactive map and five-minute drill-down. JSON exports include saved coordinates. This update also fixes compatibility with Android 8 and 9.

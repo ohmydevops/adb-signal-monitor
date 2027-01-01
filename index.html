@@ -106,7 +106,7 @@ canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Aria
 <article class=panel id=history>
 <h3>Signal history</h3>
 <div class=controls>
-<select id=period aria-label="Time range"><option value=60>Last hour</option><option value=1440>24 hours</option><option value=10080>7 days</option><option value=43200>30 days</option><option value=525600>Full archive</option></select>
+<select id=period aria-label="Time range"><option value=5>5 minutes</option><option value=60 selected>Last hour</option><option value=1440>24 hours</option><option value=10080>7 days</option><option value=43200>30 days</option><option value=525600>Full archive</option></select>
 <select id=metric aria-label="Metric"></select>
 <select id=slot aria-label="SIM"><option value="">Both SIMs</option><option value="0">SIM 1</option><option value="1">SIM 2</option></select>
 <select id=band aria-label="Band"><option value="">All bands</option></select>
@@ -968,11 +968,17 @@ async function scan(visit,all=false){
  }
 }
 function matches(i,s){return (el('slot').value===''||+el('slot').value===i)&&(!el('band').value||el('band').value===s[9])}
+function historyStep(){
+ const minutes=Math.min(retention*1440,+el('period').value)
+ if(minutes<=5)return 1
+ if(minutes<=60)return 5
+ return Math.ceil(minutes/520)
+}
 async function historyView(){
  let token=++version,rows=[],bands=new Set(),data=[],totals=[null,null],names=[],metric=el('metric').value
  setTimeout(()=>{if(token===version&&pendingPlot)busy(el('hist'),true)},160)
  let pendingPlot=true
- let step=Math.ceil(Math.min(retention*1440,+el('period').value)/520)
+ let step=historyStep(),origin=minute()-Math.min(retention*1440,+el('period').value)+1
  function add(obj,i,a){
  if(!a)return
  let v=obj[i]??=[0,0,a[2],a[3]]
@@ -981,7 +987,7 @@ async function historyView(){
  await scan((m,i,s,stats,n)=>{
  if(s[9])bands.add(s[9])
  if(!matches(i,s))return
- let a=stats[metric],t=Math.floor(m/step)*step
+ let a=stats[metric],t=origin+Math.floor((m-origin)/step)*step
  if(data.at(-1)?.t!==t)data.push({t})
  add(data.at(-1),i,a);add(totals,i,a)
  names[i]??=s[0]
@@ -1124,6 +1130,6 @@ function navigate(){
 }
 addEventListener('hashchange',navigate)
 addEventListener('load',navigate)
-addEventListener('resize',()=>{fleetMode();if(!el('history').hidden&&points.length)plot(Math.ceil(Math.min(retention*1440,+el('period').value)/520))})
+addEventListener('resize',()=>{fleetMode();if(!el('history').hidden&&points.length)plot(historyStep())})
 navigate()
 </script></html>

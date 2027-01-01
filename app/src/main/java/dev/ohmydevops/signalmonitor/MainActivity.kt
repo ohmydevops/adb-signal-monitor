@@ -264,7 +264,7 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
     var result by remember { mutableStateOf<JSONObject?>(null) }
     val owner=LocalLifecycleOwner.current
     val ask=rememberLauncherForActivityResult(RequestPermission()) { allowed ->
-        reveal=allowed && c.checkSelfPermission(READ_PHONE_NUMBERS)==0
+        reveal=allowed && c.checkSelfPermission(READ_PHONE_NUMBERS)==android.content.pm.PackageManager.PERMISSION_GRANTED
         denied=!allowed
     }
     LaunchedEffect(owner,reveal) {
@@ -285,14 +285,14 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
         Line("Internet access",info.access)
         Line("Metered",info.metered)
         Line(if(Build.VERSION.SDK_INT>=30) "Active data SIM" else "Preferred data SIM",info.sim)
-        if(c.checkSelfPermission(READ_PHONE_STATE)!=0) {
+        if(c.checkSelfPermission(READ_PHONE_STATE)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
             TextButton({ask.launch(READ_PHONE_STATE)}) { Text("Allow SIM access") }
         } else if(info.sim!="Unavailable") {
             if(info.path!="Mobile data") Text("The data SIM may differ from the current internet route.",color=muted)
             if(reveal) Line("Reported number",info.number ?: "Unavailable")
             TextButton({
                 if(reveal) reveal=false
-                else if(c.checkSelfPermission(READ_PHONE_NUMBERS)==0) reveal=true
+                else if(c.checkSelfPermission(READ_PHONE_NUMBERS)==android.content.pm.PackageManager.PERMISSION_GRANTED) reveal=true
                 else ask.launch(READ_PHONE_NUMBERS)
             }) { Text(if(reveal) "Hide number" else "Show SIM number") }
         }
@@ -343,6 +343,23 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
         runCatching { c.startForegroundService(service) }.onFailure { message="Unable to start recording" }
     }
     val notify=rememberLauncherForActivityResult(RequestPermission()) { if(it) start() else message="Enable notifications to use the Stop action." }
+    val gps by Gps.enabled.collectAsState()
+    val gpsStatus by Gps.status.collectAsState()
+    val location=rememberLauncherForActivityResult(RequestMultiplePermissions()) {
+        if(Gps.allowed(c)) Gps.start(c) else message="Precise location denied. Signal recording still works."
+    }
+    Panel("GPS · $gpsStatus") {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text("Include location",Modifier.weight(1f))
+            Switch(gps,{ on ->
+                if(!on) Gps.stop()
+                else if(Gps.allowed(c)) Gps.start(c)
+                else location.launch(arrayOf(ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION))
+            },enabled=!recording || gps)
+        }
+        Text(if(recording && !gps) "Stop recording before enabling GPS." else
+            "For this session only. Fresh GPS fixes are saved with signal readings and included in JSON exports. GPS uses extra battery.",color=muted)
+    }
     Panel("Background recording") {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text("Record every 5 seconds",Modifier.weight(1f))
@@ -377,7 +394,7 @@ else "SIM ${j.getInt("slot")} · ${j.getString("carrier")} · ${j.getString("rad
     Panel("Local storage") {
         Line("Database",size)
         OutlinedTextField(days,{days=it},label={Text("Keep history for 1–365 days")},singleLine=true)
-        Text("Saving deletes older records. Exports include timestamps, carriers and readings.",color=muted)
+        Text("Saving deletes older records. Exports include timestamps, carriers, readings and any saved GPS locations.",color=muted)
         Button({
             val n=days.toInt()
             runTask { prefs.edit().putInt("days",n).apply(); Monitor.db.prune(n) }

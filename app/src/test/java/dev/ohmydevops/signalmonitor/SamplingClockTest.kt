@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SamplingClockTest {
+    @Test fun staleAndFutureLocationsAreExcluded() {
+        assertFalse(freshFix(-1L))
+        assertTrue(freshFix(0L))
+        assertTrue(freshFix(5000L))
+        assertFalse(freshFix(5001L))
+    }
+
     @Test fun dashboardAndBackgroundShareTheSameSaveDeadline() {
         val timer=SamplingClock()
         for(t in 0L..60000L step 1000L) {
