@@ -1,5 +1,37 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ADB Signal Monitor · Android device and signal monitoring</title>
+<meta name="description" content="Monitor Android signal quality, battery, CPU and RAM over USB or Wi-Fi. Explore local network history and speed tests on Windows, macOS and Linux.">
+<link rel="canonical" href="https://ohmydevops.github.io/adb-signal-monitor/">
+<link rel="icon" href="icon.png">
+<meta name="theme-color" content="#f8f8f4">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:site_name" content="ADB Signal Monitor">
+<meta property="og:title" content="ADB Signal Monitor — Live Android monitoring">
+<meta property="og:description" content="Track signal quality, device health and network history on your own computer. Connect over USB or Wi-Fi.">
+<meta property="og:url" content="https://ohmydevops.github.io/adb-signal-monitor/">
+<meta property="og:image" content="https://ohmydevops.github.io/adb-signal-monitor/social.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ADB Signal Monitor with illustrative Irancell and Hamrah Aval readings">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ADB Signal Monitor">
+<meta name="twitter:description" content="Monitor Android signal quality and device health locally on Windows, macOS and Linux.">
+<meta name="twitter:image" content="https://ohmydevops.github.io/adb-signal-monitor/social.png">
+<meta name="twitter:image:alt" content="Live Android dashboard with illustrative signal and device metrics">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ADB Signal Monitor","operatingSystem":"Windows, macOS, Linux","applicationCategory":"UtilitiesApplication","url":"https://ohmydevops.github.io/adb-signal-monitor/","screenshot":"https://ohmydevops.github.io/adb-signal-monitor/irancell-hamrah-aval.png","downloadUrl":"https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
 <style>
+#adbSafety:not([hidden]){display:flex;align-items:flex-start;gap:18px;justify-content:space-between;background:#fff6e2;color:#482f0d;border:1px solid #dfbd7e;border-left:4px solid #d98c22;border-radius:14px;padding:17px 20px;margin:12px 0 22px;font:14px/1.5 system-ui}
+#adbSafety[hidden]{display:none}
+#adbSafety strong{display:inline;font:650 16px system-ui;color:inherit}
+#adbSafety p{margin:5px 0 0;color:inherit;font:inherit}
+#dismissSafety{background:transparent;color:inherit;border:1px solid currentColor;white-space:nowrap;padding:8px 12px;border-radius:8px;cursor:pointer;font:600 13px system-ui}
+#dismissSafety:hover{background:#d98c2222}
+@media(max-width:600px){#adbSafety:not([hidden]){flex-direction:column;gap:12px;padding:14px}}
+
 *{box-sizing:border-box}
 :root{--ink:#17233a;--muted:#45536a;--teal:#006d65;--line:#d5dad8;background:#f8f8f4;color:var(--ink);font:16px/1.6 system-ui}
 body{margin:auto;padding:28px 5vw;max-width:1320px}
@@ -34,6 +66,21 @@ footer{margin-top:36px;padding-top:22px;border-top:1px solid var(--line);color:v
 @media(max-width:860px){main{flex-direction:column;gap:32px;align-items:start}img{width:100%}main p{max-width:none;font-size:16px}header b{font-size:15px}header{font-size:14px}#prompt{font-size:13px;padding:14px}section p{margin-top:15px}h2{font-size:21px}ol{padding-left:22px}}
 </style>
 <header><b><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>ADB Signal Monitor</b><a href="https://github.com/ohmydevops/adb-signal-monitor">GitHub ↗</a></header>
+<aside id="adbSafety" role="note" aria-labelledby="safetyTitle" hidden>
+<div><strong id="safetyTitle">Before you enable ADB</strong>
+<p>ADB gives an authorized computer extensive control over your phone. Only grant access to computers and AI agents you trust. Prefer a trusted, local setup. Keep pairing codes private.</p>
+<p><b>When finished, turn off Wireless debugging and USB debugging</b> in Developer options. You are responsible for the access you grant and the commands you run.</p></div>
+<button id="dismissSafety" type="button">Got it</button>
+</aside>
+<script>
+(()=>{
+ const notice=document.getElementById('adbSafety')
+ const key='adb-safety-v1'
+ try{notice.hidden=sessionStorage.getItem(key)==='seen';sessionStorage.setItem(key,'seen')}catch{notice.hidden=false}
+ document.getElementById('dismissSafety').onclick=()=>{notice.hidden=true}
+})()
+</script>
+
 <main><div><small>Windows · macOS · Linux</small><h1>Monitor your Android phone in real time.</h1><p>Track signal quality, battery, CPU and memory. Review network history and test internet speed from your phone. Your readings stay on your computer.</p><a class=cta href="https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip">Download ZIP ↓</a> &nbsp; <a href="#setup">Setup guide</a></div><img src="irancell-hamrah-aval.png" alt="Dashboard preview with simulated readings for Irancell and Hamrah Aval"></main>
 <section>
 <div class="top"><h2>Set up with your AI agent</h2>
@@ -53,4 +100,4 @@ button.onclick=async()=>{
 }
 </script>
 <h2 id=setup>Run locally</h2><ol><li>Install <a href="https://www.python.org/downloads/">Python 3.9+</a> and extract <a href="https://developer.android.com/tools/releases/platform-tools">Platform Tools</a> into the project as <code>platform-tools</code>.</li><li>Launch <code>Monitor.cmd</code> on Windows, <code>Monitor.command</code> on Mac or run <code>sh Monitor.sh</code> on Linux.</li><li>Follow Connect in the local dashboard to authorize your Android phone via USB or Wi-Fi. Keep the terminal open.</li><li>For a separate app window, open Settings in Chrome or Edge and choose Install when available.</li></ol>
-<footer><small>Preview uses example data. Live monitoring runs locally.</small><a href="https://github.com/ohmydevops/adb-signal-monitor/blob/main/README.fa.md">راهنمای فارسی</a></footer></html>
+<footer><small>Preview uses example data. Live monitoring runs locally.</small><a href="https://developer.android.com/tools/adb">ADB guide ↗</a></footer></html>

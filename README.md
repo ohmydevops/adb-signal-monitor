@@ -2,7 +2,7 @@
 
 Monitor your Android phone’s signal quality, battery, CPU and memory in real time. Track network history and test internet speed from the phone. Runs locally on Windows, macOS and Linux.
 
-[Preview](https://ohmydevops.github.io/adb-signal-monitor/) · [Download ZIP](https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip) · [فارسی](README.fa.md)
+[Preview](https://ohmydevops.github.io/adb-signal-monitor/) · [Download ZIP](https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip)
 
 <a href="docs/irancell-hamrah-aval.png"><img src="docs/irancell-hamrah-aval.png" width="440" alt="Signal Monitor preview with sample Irancell and Hamrah Aval readings"></a>
 
