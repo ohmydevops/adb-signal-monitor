@@ -1,0 +1,7 @@
+build/
+*.sqlite*
+*.jks
+*.apk
+*.log
+__pycache__/
+.DS_Store

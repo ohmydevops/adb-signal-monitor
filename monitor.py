@@ -1,0 +1,162 @@
+"""Local dual-SIM monitor. Only selected numeric radio measurements leave ADB."""
+import json, os, re, shutil, sqlite3, subprocess, sys, threading, time, webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parent
+ADB = os.getenv("ADB") or shutil.which("adb") or str(Path.home()/"Library/Android/sdk/platform-tools/adb")
+DB = ROOT/"buffer.sqlite"
+HOSTS = {"localhost:8765", "127.0.0.1:8765"}
+state = None
+lock = threading.Lock()
+QUERY = """getprop gsm.sim.operator.numeric
+getprop gsm.network.type
+getprop ro.product.model
+dumpsys telephony.registry | grep -E '^  Phone Id=|^    m(SignalStrength|ServiceState)=' | head -6
+dumpsys battery | grep -E '^  (level|temperature):'
+cmd wifi status | grep WifiInfo | grep -oE 'RSSI: -?[0-9]+'
+"""
+
+def shell(command, timeout=7):
+    return subprocess.check_output([ADB, "shell", command], text=True,
+                                   stderr=subprocess.DEVNULL, timeout=timeout).strip()
+
+def field(body, pattern, default=None):
+    match = re.search(pattern, body)
+    return match[1] if match else default
+
+def number(body, key, low=-150, high=150):
+    value = int(field(body, key+r"(-?\d+)", "2147483647"))
+    return value if low <= value <= high else None
+
+def read():
+    codes, nets, model, body = shell(QUERY).split("\n", 3)
+    slots = re.split(r"Phone Id=(\d+)", body)
+    phones = dict(zip(slots[1::2], slots[2::2]))
+    if not phones:
+        raise ValueError()
+    sims = []
+    for i in range(2):
+        raw = phones.get(str(i), "")
+        code = (codes.split(",")+["",""])[i]
+        tech = (nets.split(",")+["",""])[i]
+        name = {"43235":"Irancell", "43211":"Hamrah Aval"}.get(code)
+        name = name or field(raw, r"mOperatorAlphaLong=([^,}]{1,35})", "SIM "+str(i+1))
+        sig = field(raw, r"mSignalStrength=(.*)", "")
+        bands = field(raw, r"mBands=\[([0-9, ]+)\]", "")
+        service = field(raw, r"mDataRegState=\d+\(([A-Z_]+)\)", "UNKNOWN")
+        sims.append([name, tech, number(sig," rsrp="), number(sig," rsrq="),
+                     number(sig," rssnr="), number(sig,"lteLevel=",0,5),
+                     number(sig," rssi="), number(sig," cqi=",0,15),
+                     number(sig," ta=",0,1282), bands, number(raw,"mChannelNumber=",0,3300000),
+                     number(raw,r"mCellBandwidths=\[",0,400000), service,
+                     field(raw,"isUsingCarrierAggregation=(true|false)"),
+                     field(raw,"mIsDataRoamingFromRegistration=(true|false)"),
+                     number(sig,"ssRsrp = ?"),number(sig,"ssRsrq = ?"),number(sig,"ssSinr = ?")])
+    return dict(t=time.time(), model=model, s=sims, b=number(body,"level: "),
+                temp=number(body,"temperature: ",-500,1000), wifi=number(body,"RSSI: "))
+
+def aggregate(rows, sample):
+    for i, sim in enumerate(sample["s"]):
+        minute = int(sample["t"]//60)
+        key = json.dumps([minute,i,sim[0],sim[1],sim[9],sim[10],sim[12],sim[13],sim[14]])
+        row = rows.setdefault(key,dict(key=key,m=minute,i=i,count=0,stats={},sim=sim))
+        row["count"] += 1
+        row["sim"] = sim
+        for j in (2,3,4,5,6,7,8,11,15,16,17):
+            v = sim[j]
+            if v is None:
+                continue
+            a = row["stats"].setdefault(str(j),[0,0,v,v])
+            a[:] = [a[0]+v,a[1]+1,min(a[2],v),max(a[3],v)]
+
+def poll():
+    global state
+    rows = {}
+    with sqlite3.connect(DB) as db:
+        for k,data in db.execute("SELECT k,data FROM radio WHERE m=?", (int(time.time()//60),)):
+            rows[k] = json.loads(data)
+        saved = 0
+        while True:
+            try:
+                state = read()
+                aggregate(rows,state)
+            except (OSError,ValueError,subprocess.SubprocessError):
+                state = None
+            now = time.time()
+            if now-saved >= 10:
+                with db:
+                    db.execute("DELETE FROM radio WHERE m<=?", (int(now//60)-1440,))
+                    for k,r in rows.items():
+                        db.execute("INSERT OR REPLACE INTO radio VALUES(?,?,?,?)",
+                                   (k,r["m"],now,json.dumps(r)))
+                rows = {k:r for k,r in rows.items() if r["m"]==int(now//60)}
+                saved = now
+            time.sleep(.7)
+
+def speed(slot):
+    pkg="local.signalmonitor.probe"
+    shell(f"run-as {pkg} rm -f files/result")
+    shell(f"am start-foreground-service -n {pkg}/.Probe --ei slot {slot} --ez measure true")
+    for _ in range(65):
+        time.sleep(1)
+        result=shell(f"run-as {pkg} cat files/result 2>/dev/null || true")
+        if result.startswith("Error"):
+            return {"error":result[:180]}
+        if re.fullmatch(r"\d+ \d+ \d+",result):
+            latency,down,up=map(int,result.split())
+            return dict(t=time.time(),slot=slot,latency=latency,down=round(32000/down,2),up=round(8000/up,2))
+    return {"error":"Test timed out. Check phone connectivity."}
+
+class Handler(BaseHTTPRequestHandler):
+    def valid(self):
+        return self.headers.get("Host") in HOSTS and self.headers.get("Sec-Fetch-Site","none") in ("none","same-origin")
+    def reply(self,obj):
+        html=isinstance(obj,bytes)
+        data=obj if html else json.dumps(obj).encode()
+        self.send_response(200)
+        self.send_header("Content-Type",("text/html" if html else "application/json")+"; charset=utf-8")
+        self.send_header("Content-Length",str(len(data)))
+        self.send_header("Cache-Control","no-store")
+        self.send_header("X-Frame-Options","DENY")
+        self.end_headers()
+        self.wfile.write(data)
+    def do_GET(self):
+        if not self.valid():
+            return self.send_error(403)
+        url=urlsplit(self.path)
+        if url.path=="/":
+            return self.reply((ROOT/"index.html").read_bytes())
+        if url.path=="/live":
+            return self.reply(state)
+        if url.path=="/sync" and re.fullmatch(r"[0-9]{1,12}(?:\.[0-9]{1,12})?",url.query):
+            with sqlite3.connect(DB) as db:
+                result=db.execute("SELECT updated,data FROM radio WHERE updated>? ORDER BY updated",
+                                  (float(url.query),)).fetchall()
+            return self.reply([[t,json.loads(r)] for t,r in result])
+        self.send_error(404)
+    def do_POST(self):
+        if not self.valid() or self.headers.get("Origin")!="http://"+self.headers["Host"] or self.headers.get("X-Probe")!="1":
+            return self.send_error(403)
+        if self.path not in ("/test/-2","/test/-1","/test/0","/test/1"):
+            return self.send_error(404)
+        if not lock.acquire(False):
+            return self.reply({"error":"Another test is running."})
+        try:
+            self.reply(speed(int(self.path.split("/")[-1])))
+        except (OSError,subprocess.SubprocessError):
+            self.reply({"error":"Check ADB and the companion installation."})
+        finally:
+            lock.release()
+    def log_message(self,*args):
+        pass
+
+if __name__=="__main__":
+    server=ThreadingHTTPServer(("127.0.0.1",8765),Handler)
+    with sqlite3.connect(DB) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS radio(k TEXT PRIMARY KEY,m INTEGER,updated REAL,data TEXT)")
+    threading.Thread(target=poll,daemon=True).start()
+    if "--quiet" not in sys.argv:
+        webbrowser.open("http://127.0.0.1:8765/")
+    server.serve_forever()

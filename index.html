@@ -1,0 +1,278 @@
+<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>ADB Signal Monitor</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1070px;background:#090e16;color:#f6f8ff;font:15px Tahoma,Arial;padding:5vh 4vw}header,section,.row,footer{display:flex;align-items:center;justify-content:space-between}header{border-bottom:1px solid #26303d;padding-bottom:22px;margin-bottom:32px}h1,h2{margin:0;font-size:23px}small,footer{color:#97a9bf;font-size:13px}#status{background:#162431;padding:9px 16px;border-radius:22px;font-size:13px}main{display:grid;grid-template-columns:1fr 36%;gap:4%}article{background:#111a27;border:1px solid #243141;border-radius:22px;padding:23px 26px;margin-bottom:18px}article:last-child{margin:0}b{font:600 36px Arial;letter-spacing:-1px}h2,i{color:var(--c)}i{display:inline-block;width:5px;border-radius:2px;background:currentColor;margin:0 1px}svg{width:100%;height:78px;margin:12px 0;display:block}section{text-align:center;border-top:1px solid #26303d;padding-top:14px}strong{display:block;font:600 18px Arial;margin-top:6px}aside{display:grid;place-items:center;background:radial-gradient(ellipse,#203e54,transparent 71%)}.phone{width:253px;height:535px;border:3px solid #798492;box-shadow:0 0 0 2px #262932,0 20px 50px #0009,inset 0 0 0 6px black;border-radius:20px;text-align:center;padding:17px 22px;background:radial-gradient(ellipse at 120% 30%,transparent 42%,#50d9c999 42.4%,transparent 49%),radial-gradient(ellipse at -25% 80%,#091423 45%,#347686 45.4%,transparent 58%),linear-gradient(145deg,#102337,#215667,#081223 72%);position:relative}.phone:before{content:'';position:absolute;top:14px;left:48%;width:11px;height:11px;border-radius:50%;background:black}.phone:after{content:'';position:absolute;right:-6px;top:99px;background:#88939e;width:3px;height:64px;box-shadow:0 85px #88939e}.clock{font:43px Arial;margin:56px 0 0}.glass{margin-top:100px;background:#08121dd9;padding:16px;border-radius:16px;line-height:2.5;font-size:14px}.glass .row+ .row{border-top:1px solid #ffffff20}footer{margin-top:17px;gap:12px} @media(max-width:735px){main{grid-template-columns:1fr;gap:24px}h1{font-size:18px}article{padding:18px}footer{flex-wrap:wrap}}
+</style>
+<header><span id=status>Connecting…</span><h1>Signal Monitor</h1></header>
+<style>
+body{max-width:1240px;padding:22px 4vw}header{margin-bottom:18px;padding-bottom:15px}
+article{padding:16px 20px}main{grid-template-columns:1fr 30%;gap:3%}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+a,button,select,input{border:1px solid #334356;border-radius:10px;background:#172332;color:#deebfb;padding:10px 14px;font:14px Arial;text-decoration:none}
+button,a,select{cursor:pointer}button:hover,a:hover{border-color:#42d9da}button:disabled{opacity:.5}
+input{width:85px}.primary{color:#081820;background:#65e1ca;font-weight:bold}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:14px}
+.grid div{font-size:14px}.grid small{display:block;margin-bottom:4px}
+.panel{margin:24px 0;padding:23px;scroll-margin:15px}h3{font-size:20px;margin:0 0 15px}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+p{color:#adc0d6;line-height:1.55}#hist{height:225px}#summary{line-height:1.7}
+table{width:100%;text-align:left;border-collapse:collapse;font-size:13px;white-space:nowrap}
+td,th{padding:11px 10px;border-bottom:1px solid #283549}th{color:#96abc4}
+.scroll{overflow:auto;max-height:320px}#tip{min-height:22px}#storage{display:block;margin-top:12px}
+@media(max-width:850px){main{grid-template-columns:1fr;gap:20px}.grid{grid-template-columns:repeat(2,1fr)}.panel{padding:15px}}
+</style>
+<nav><a href="#cards">Live signals</a><a href="#history">Signal history</a><a href="#speed">Speed test</a><a href="#settings">Storage</a></nav>
+<main><div id=cards></div><aside><div class=phone><div class=row><span id=bat></span><span id=bars></span></div><div class=clock id=clock></div><span id=model>Android</span><div class=glass id=info></div></div></aside></main>
+<footer><span id=stamp></span><span dir=ltr>LTE signal strength · Last 60 seconds</span></footer>
+<style>
+canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Arial,sans-serif}#status,.clock,#stamp{font-variant-numeric:tabular-nums}header{flex-direction:row-reverse}h2{font-size:21px}.flash{animation:beat .65s ease-out}@keyframes beat{from{box-shadow:0 0 0 1px #66ebbc,0 0 18px #66ebbc55}to{box-shadow:0 0 0 8px transparent}}.glass{margin-top:89px}article{padding:18px 22px}
+</style>
+<article class=panel id=history>
+<h3>Signal history</h3>
+<div class=controls>
+<select id=period aria-label="Time range"><option value=60>Last hour</option><option value=1440>24 hours</option><option value=10080>7 days</option><option value=43200>30 days</option><option value=525600>Full archive</option></select>
+<select id=metric aria-label="Metric"></select>
+<select id=slot aria-label="SIM"><option value="">Both SIMs</option><option value="0">SIM 1</option><option value="1">SIM 2</option></select>
+<select id=band aria-label="Band"><option value="">All bands</option></select>
+<select id=mode aria-label="Aggregation"><option value="avg">Average</option><option value="min">Minimum</option><option value="max">Maximum</option></select>
+<button id=csv>Export CSV</button></div>
+<canvas id=hist></canvas><small id=tip>Move across the chart to inspect readings</small>
+<div id=summary></div><div class=scroll><table><thead><tr><th>Local time</th><th>SIM · Carrier</th><th>Radio</th><th>Band</th><th>Channel</th><th>Service</th><th>Samples</th><th>Min</th><th>Mean</th><th>Max</th></tr></thead><tbody id=records></tbody></table></div>
+<small>Latest 100 matching rows · CSV includes the full filtered range. Blank readings are unavailable.</small>
+</article>
+<article class=panel id=speed><h3>Phone speed test</h3>
+<div class=controls><select id=route aria-label="Test route"><option value="-2">Phone default · VPN may apply</option><option value="-1">Wi-Fi · direct</option><option value="0">SIM 1 · direct</option><option value="1">SIM 2 · direct</option></select><button id=run class=primary>Run test</button></div>
+<p>About 5 MB per test via Cloudflare. Direct tests request the selected network outside the VPN for this test only. Enable mobile data and select the data SIM on Android if needed. No automatic fallback.</p>
+<p id=result role=status></p><div class=scroll><table><thead><tr><th>Time</th><th>Route</th><th>Down Mbps</th><th>Up Mbps</th><th>HTTPS ms</th></tr></thead><tbody id=tests></tbody></table></div></article>
+<article class=panel id=settings><h3>Local storage</h3><div class=controls><label>Keep history for <input id=days type=number min=1 max=365 value=30> days</label><button id=save>Save retention</button><button id=persist>Request persistent storage</button></div>
+<small id=storage></small><p>One-minute summaries in this browser, up to 365 days. The desktop collector buffers 24 hours for catch-up. Reopen this page daily to avoid gaps. Clearing site data removes the browser archive.</p></article>
+<script>
+const el=id=>document.getElementById(id),colors=['#ffcc42','#42d9da'],bars=n=>[1,2,3,4].map(j=>'<i style="height:'+(4+j*4)+'px;opacity:'+(j<=n?1:.2)+'"></i>').join(''),fmt=n=>n??'—'
+let samples=[],last=0,live=false
+el('cards').innerHTML=colors.map((c,i)=>`<article style="--c:${c}"><div class=row><div><h2 id="name${i}"></h2><small id="net${i}"></small></div><div><b id="p${i}"></b> <small>dBm</small></div></div><canvas id="graph${i}"></canvas><section id="metrics${i}"></section><div class=grid id="extra${i}"></div></article>`).join('')
+function render(d){
+live=!!d
+if(d){samples.push(d);last=d.t}
+let status=el('status')
+status.textContent=d?'●  LIVE':'○  Disconnected'
+status.style.color=d?'#66ebbc':'#ffb867'
+status.classList.remove('flash')
+if(d){void status.offsetWidth;status.classList.add('flash')}
+el('model').textContent=d?.model||'Android'
+el('bat').textContent=d?fmt(d.b)+'%':'—'
+el('bars').innerHTML=''
+for(let i=0;i<2;i++){
+let [name,net,p,q,r,n]=d?.s[i]||[['SIM 1'],['SIM 2']][i]
+let s=d?.s[i]||[]
+el('route').options[i+2].textContent='SIM '+(i+1)+' · '+name+' · direct'
+let grid=el('extra'+i)
+grid.replaceChildren()
+for(let [key,value] of [['RSSI',s[6]!=null?s[6]+' dBm':null],['Band',s[9]||null],['Channel',s[10]],['Bandwidth',s[11]?s[11]/1000+' MHz':null],['Service',s[12]?.replaceAll('_',' ')],['Aggregation',s[13]],['Roaming',s[14]],['CQI / Timing advance',fmt(s[7])+' / '+fmt(s[8])],...(s.slice(15).some(v=>v!=null)?[['NR SS-RSRP',s[15]],['NR SS-RSRQ',s[16]],['NR SS-SINR',s[17]]]:[])]){
+let box=document.createElement('div'),label=document.createElement('small')
+label.textContent=key;box.append(label,String(fmt(value)));grid.append(box)}
+el('name'+i).textContent=name+' '
+el('name'+i).insertAdjacentHTML('beforeend',bars(n))
+el('net'+i).textContent='SIM '+(i+1)+' · '+fmt(net)
+el('p'+i).textContent=fmt(p)
+el('bars').innerHTML+='<span style="--c:'+colors[i]+'">'+bars(n)+'</span> '
+el('metrics'+i).innerHTML=[['Strength · RSRP',p],['Quality · RSRQ',q],['RSSNR',r]].map(([k,v])=>`<div><small>${k}</small><strong>${fmt(v)} <small>${k.includes('RSRP')?'dBm':'dB'}</small></strong></div>`).join('')
+}
+el('info').innerHTML=[['Battery',fmt(d?.b)+' %'],['Temperature',d?.temp!=null?d.temp/10+' °C':'—'],['Wi-Fi',fmt(d?.wifi)+' dBm']].map(([k,v])=>`<div class=row><span>${k}</span>${v}</div>`).join('')
+}
+function draw(){
+let now=Date.now()/1000
+if(live&&now-last>4)render(null)
+samples=samples.filter(a=>now-a.t<60)
+el('clock').textContent=new Date().toTimeString().slice(0,8)
+el('stamp').textContent=last?'Last sample · '+Math.max(0,now-last).toFixed(1)+' s ago':'Waiting for device'
+colors.forEach((c,i)=>{
+let canvas=el('graph'+i),w=canvas.clientWidth,z=devicePixelRatio,ctx=canvas.getContext('2d')
+if(canvas.width!==Math.round(w*z)||canvas.height!==Math.round(100*z)){canvas.width=Math.round(w*z);canvas.height=Math.round(100*z)}
+ctx.setTransform(z,0,0,z,0,0);ctx.clearRect(0,0,w,100)
+let step=(w-56)/60,x=t=>w-22-(now-t)*step
+ctx.strokeStyle='#253448';ctx.fillStyle='#8899b0';ctx.font='10px Arial'
+let center=-90
+let values=samples.map(a=>a.s[i][2]).filter(v=>v!=null)
+let span=Math.max(20,...values.map(v=>Math.ceil(Math.abs(v-center)/5)*5))
+let y=v=>41+(center-v)*32/span
+for(let v of [center+span,center,center-span]){ctx.fillText(v,0,y(v)+3);ctx.fillRect(33,y(v),0,1);ctx.beginPath();ctx.moveTo(33,y(v));ctx.lineTo(w,y(v));ctx.stroke()}
+for(let t=Math.floor(now/5)*5;t>now-60;t-=5){ctx.beginPath();ctx.moveTo(x(t),5);ctx.lineTo(x(t),78);ctx.stroke()}
+ctx.fillStyle='#849ab4'
+for(let sec of [60,45,30,15,0]){ctx.textAlign=sec===60?'left':sec?'center':'right';ctx.fillText(sec?'-'+sec+'s':'NOW',x(now-sec),97)}
+ctx.textAlign='left'
+ctx.strokeStyle=c;ctx.fillStyle=c;ctx.lineWidth=2;ctx.beginPath()
+let prev=0
+for(let a of samples){let v=a.s[i][2];if(v==null){prev=0;continue}
+ctx[a.t-prev>4?'moveTo':'lineTo'](x(a.t),y(v));prev=a.t}
+ctx.shadowBlur=9;ctx.shadowColor=c;ctx.stroke();ctx.shadowBlur=0;ctx.lineWidth=1
+let grad=ctx.createLinearGradient(0,0,0,80)
+grad.addColorStop(0,c+'65');grad.addColorStop(1,c+'03')
+ctx.fillStyle=grad
+for(let j=1;j<samples.length;j++){
+let a=samples[j-1],b=samples[j],u=a.s[i][2],v=b.s[i][2]
+if(u==null||v==null||b.t-a.t>4)continue
+ctx.beginPath();ctx.moveTo(x(a.t),y(u));ctx.lineTo(x(b.t)+.5,y(v));ctx.lineTo(x(b.t)+.5,79);ctx.lineTo(x(a.t),79);ctx.fill()
+}
+ctx.fillStyle=c
+for(let a of samples){let v=a.s[i][2];if(v==null)continue
+let end=live&&a.t===last,X=x(a.t),Y=y(v)
+ctx.beginPath();ctx.arc(X,Y,end?4:1.9,0,7);ctx.fill()
+if(end){ctx.globalAlpha=.5;ctx.fillRect(X,3,1,76);ctx.globalAlpha=1;let age=Math.min(1,Math.max(0,now-last));ctx.globalAlpha=1-age;ctx.beginPath();ctx.arc(X,Y,5+age*14,0,7);ctx.stroke();ctx.globalAlpha=1}
+}
+})
+}
+async function tick(){let data=null;try{data=await(await fetch('/live',{signal:AbortSignal.timeout(2000)})).json()}catch{}
+if(data&&data.t!==last)render(data);else if(!data&&live)render(null)
+setTimeout(tick,700)}
+render(null);tick();setInterval(draw,40)
+
+const fields={2:'RSRP (dBm)',3:'RSRQ (dB)',4:'RSSNR (dB)',5:'Signal bars',6:'RSSI (dBm)',7:'CQI',8:'Timing advance',11:'Bandwidth (kHz)',15:'NR SS-RSRP (dBm)',16:'NR SS-RSRQ (dB)',17:'NR SS-SINR (dB)'}
+for(const [id,title] of Object.entries(fields))el('metric').add(new Option(title,id))
+const minute=()=>Math.floor(Date.now()/60000),req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})
+let db,retention=Number(localStorage.retention)||30,version=0,points=[],syncing=false
+el('days').value=retention
+const store=(name,mode='readonly')=>db.transaction(name,mode).objectStore(name)
+function appendRow(id,values){
+ let row=el(id).insertRow()
+ for(let v of values)row.insertCell().textContent=fmt(v)
+}
+const stamp=m=>new Date(m*60000).toLocaleString('en-GB',{hour12:false})
+const avg=a=>a?+(a[0]/a[1]).toFixed(2):null
+const value=a=>!a?null:el('mode').value==='avg'?avg(a):a[el('mode').value==='min'?2:3]
+function statusError(e){el('storage').textContent='History error: '+e.message}
+async function prune(){
+ let cut=minute()-retention*1440
+ await req(store('minutes','readwrite').delete(IDBKeyRange.upperBound(cut)))
+ await req(store('tests','readwrite').delete(IDBKeyRange.upperBound(cut*60)))
+ let count=await req(store('minutes').count())
+ let saved=await navigator.storage?.persisted?.()
+ el('storage').textContent=count.toLocaleString('en-US')+' recorded minutes · '+retention+' days · '+(saved?'Persistent':'Browser-managed')+' · Last sync '+new Date().toLocaleTimeString('en-GB')
+}
+async function sync(){
+ if(syncing||!db)return
+ syncing=true
+ try{
+ let since=(await req(store('meta').get('last')))||0
+ let batch=await (await fetch('/sync?'+since,{signal:AbortSignal.timeout(5000)})).json()
+ if(batch.length){
+ let groups=new Map()
+ for(let [time,r] of batch){
+   if(!groups.has(r.m))groups.set(r.m,[])
+   groups.get(r.m).push([r.i,r.sim,r.stats,r.count])
+ }
+ let tx=db.transaction(['minutes','meta'],'readwrite')
+ for(let [m,rows] of groups)tx.objectStore('minutes').put(rows,m)
+ tx.objectStore('meta').put(batch.at(-1)[0],'last')
+ await new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=()=>no(tx.error)})
+ }
+ await prune();await showTests()
+ if(+el('period').value<=1440||!points.length||minute()%5===0)await historyView()
+ }catch(e){statusError(e)}finally{syncing=false}
+}
+async function scan(visit){
+ let end=minute(),start=end-Math.min(+el('period').value,retention*1440)+1
+ for(let high=end;high>=start;high-=4320){
+ let low=Math.max(start,high-4319)
+ let bucket=store('minutes'),range=IDBKeyRange.bound(low,high)
+ let [keys,items]=await Promise.all([req(bucket.getAllKeys(range)),req(bucket.getAll(range))])
+ for(let j=keys.length-1;j>=0;j--)
+ for(let [i,s,a,n] of items[j])visit(keys[j],i,s,a,n)
+ }
+}
+function matches(i,s){return (el('slot').value===''||+el('slot').value===i)&&(!el('band').value||el('band').value===s[9])}
+async function historyView(){
+ let token=++version,rows=[],bands=new Set(),data=[],totals=[null,null],names=[],metric=el('metric').value
+ let step=Math.ceil(Math.min(retention*1440,+el('period').value)/520)
+ function add(obj,i,a){
+ if(!a)return
+ let v=obj[i]??=[0,0,a[2],a[3]]
+ v[0]+=a[0];v[1]+=a[1];v[2]=Math.min(a[2],v[2]);v[3]=Math.max(a[3],v[3])
+ }
+ await scan((m,i,s,stats,n)=>{
+ if(s[9])bands.add(s[9])
+ if(!matches(i,s))return
+ let a=stats[metric],t=Math.floor(m/step)*step
+ if(data.at(-1)?.t!==t)data.push({t})
+ add(data.at(-1),i,a);add(totals,i,a)
+ names[i]??=s[0]
+ if(rows.length<100)rows.push([stamp(m),i+1+' · '+s[0],s[1],s[9]||null,s[10],s[12],n,a?.[2],avg(a),a?.[3]])
+ })
+ if(token!==version)return
+ let band=el('band').value
+ el('band').replaceChildren(new Option('All bands',''))
+ for(let b of bands)el('band').add(new Option('Band '+b,b))
+ if(bands.has(band))el('band').value=band
+ else if(band)return historyView()
+ el('records').replaceChildren()
+ rows.forEach(r=>appendRow('records',r))
+ el('summary').replaceChildren()
+ totals.forEach((a,i)=>{
+ if(!a)return
+ let p=document.createElement('div');p.style.color=colors[i]
+ p.textContent='SIM '+(i+1)+' · '+names[i]+'   /   '+a[1].toLocaleString('en-US')+' samples   ·   Min '+a[2]+'   ·   Mean '+avg(a)+'   ·   Max '+a[3]
+ el('summary').append(p)
+ })
+ points=data.reverse();plot(step)
+}
+function plot(step){
+ let c=el('hist'),w=c.clientWidth,h=225,z=devicePixelRatio,ctx=c.getContext('2d')
+ c.width=w*z;c.height=h*z;ctx.scale(z,z);ctx.fillStyle='#a6b9cc';ctx.font='12px Arial'
+ let all=points.flatMap(p=>[value(p[0]),value(p[1])]).filter(v=>v!=null)
+ if(!all.length){el("tip").textContent="";ctx.fillText('No matching readings yet',12,105);c.onmousemove=null;return}
+ let low=Math.min(...all)-1,hi=Math.max(...all)+1,t0=points[0].t,t1=Math.max(t0+1,points.at(-1).t)
+ let x=t=>48+(w-66)*(t-t0)/(t1-t0),y=v=>14+165*(hi-v)/(hi-low)
+ for(let j=0;j<=4;j++){
+ let v=low+j*(hi-low)/4
+ ctx.fillStyle='#a6b9cc';ctx.fillText(+v.toFixed(1),0,y(v)+4);ctx.fillStyle='#26374b';ctx.fillRect(45,y(v),w-54,1)
+ }
+ ctx.fillStyle='#a6b9cc';ctx.fillText(stamp(t0).slice(0,-3),46,210)
+ ctx.textAlign='right';if(w>340)ctx.fillText(stamp(points.at(-1).t).slice(0,-3),w-8,210)
+ colors.forEach((color,i)=>{
+ let prev=null;ctx.strokeStyle=ctx.fillStyle=color;ctx.lineWidth=2
+ for(let p of points){
+ let v=value(p[i]);if(v==null){prev=null;continue}
+ if(prev&&p.t-prev.t<=step){ctx.beginPath();ctx.moveTo(x(prev.t),y(value(prev[i])));ctx.lineTo(x(p.t),y(v));ctx.stroke()}
+ ctx.beginPath();ctx.arc(x(p.t),y(v),points.length<80?3:1.3,0,7);ctx.fill();prev=p
+ }
+ })
+ function inspect(p){el('tip').textContent=stamp(p.t)+' · '+step+' min · '+fields[el('metric').value]+'   /   SIM 1: '+fmt(value(p[0]))+'   /   SIM 2: '+fmt(value(p[1]))}
+ inspect(points.at(-1))
+ c.onmousemove=e=>inspect(points.reduce((a,b)=>Math.abs(x(a.t)-e.offsetX)<Math.abs(x(b.t)-e.offsetX)?a:b))
+}
+for(let id of ['period','metric','slot','mode','band'])el(id).onchange=()=>historyView().catch(statusError)
+el('csv').onclick=async()=>{
+ let parts=['UTC,SIM,Carrier,Network,Band,Channel,Service,CA,Roaming,Samples,'+Object.values(fields).flatMap(f=>['min','mean','max','count'].map(k=>f+' '+k)).join(',')+'\n']
+ let escape=v=>'"'+String(v??'').replace(/^\s*[=+@-]/,x=>typeof v==='string'?"'"+x:x).replaceAll('"','""')+'"'
+ await scan((m,i,s,a,n)=>{
+ if(matches(i,s))parts.push([new Date(m*60000).toISOString(),i+1,s[0],s[1],s[9],s[10],s[12],s[13],s[14],n,...Object.keys(fields).flatMap(k=>[a[k]?.[2],avg(a[k]),a[k]?.[3],a[k]?.[1]])].map(escape).join(',')+'\n')
+ })
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(parts,{type:'text/csv'}));a.download='radio-history.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+el('save').onclick=async()=>{
+ let d=el('days')
+ if(!d.reportValidity()||!d.value)return
+ if(+d.value<retention&&!confirm('Delete browser history older than '+d.value+' days?'))return
+ retention=+d.value;localStorage.retention=retention
+ await prune();await historyView();await showTests()
+}
+el('persist').onclick=async()=>{await navigator.storage.persist();await prune()}
+async function showTests(){
+ let rows=await req(store('tests').getAll());el('tests').replaceChildren()
+ for(let r of rows.reverse().slice(0,50))appendRow('tests',[stamp(r.t/60),r.route,r.down,r.up,r.latency])
+}
+el('run').onclick=async()=>{
+ let select=el('route'),label=select.selectedOptions[0].textContent
+ if(!confirm('Run a ~5 MB Cloudflare test on '+label+'? Direct routes may bypass the VPN.'))return
+ select.disabled=el('run').disabled=true;el('result').textContent='Checking route and measuring throughput…'
+ try{
+ let r=await (await fetch('/test/'+select.value,{method:'POST',headers:{'X-Probe':'1'}})).json()
+ if(r.error)throw Error(r.error.includes('EPERM')?'Android blocked the direct route. Check VPN policy or use Phone default.':r.error)
+ el('result').textContent=label+' · ↓ '+r.down+' Mbps · ↑ '+r.up+' Mbps · HTTPS '+r.latency+' ms'
+ await req(store('tests','readwrite').put({...r,route:label},r.t));await showTests()
+ }catch(e){el('result').textContent=e.message}
+ finally{select.disabled=el('run').disabled=false}
+}
+let opening=indexedDB.open('radio-history',1)
+opening.onupgradeneeded=()=>['minutes','meta','tests'].forEach(k=>opening.result.createObjectStore(k))
+opening.onsuccess=()=>{db=opening.result;sync();setInterval(sync,30000);window.addEventListener('focus',sync)}
+opening.onerror=()=>statusError(opening.error)
+</script></html>
