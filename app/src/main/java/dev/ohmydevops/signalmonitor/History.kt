@@ -48,15 +48,16 @@ internal val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ ·
     "httpsMs" to "HTTPS · ms","variationMs" to "Variation · ms")
 
 
-@Composable private fun ListFilters(start:Long,end:Long,slot:Int,initial:List<Int>,dismiss:()->Unit,
-    apply:(Long,Long,Int)->Unit) {
+@Composable private fun ListFilters(start:Long,end:Long,slot:Int,initial:List<Int>,grade:Grade,dismiss:()->Unit,
+    apply:(Long,Long,Int,Grade)->Unit) {
     val context=androidx.compose.ui.platform.LocalContext.current
     var from by remember { mutableLongStateOf(start) }
     var until by remember { mutableLongStateOf(end) }
     var selected by remember { mutableIntStateOf(slot) }
+    var quality by remember { mutableStateOf(grade) }
     val choices=filterSlots(from,until,initial)
-    FilterPanel("History filters",dismiss,{from=0;until=Long.MAX_VALUE;selected=0},{
-        apply(from,until,if(choices.size>1 && selected in choices) selected else 0)
+    FilterPanel("History filters",dismiss,{from=0;until=Long.MAX_VALUE;selected=0;quality=Grade.ALL},{
+        apply(from,until,if(choices.size>1 && selected in choices) selected else 0,quality)
     },from<until) {
         FilterHeading("Time range")
         OutlinedButton({pickTime(context,from){from=it}},Modifier.fillMaxWidth()) {
@@ -66,6 +67,7 @@ internal val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ ·
             Text("Through · "+if(until==Long.MAX_VALUE) "Latest" else clock(until-1))
         }
         if(from>=until) Text("Choose an end after the start.",color=muted)
+        GradeChoice(quality) { quality=it }
         if(choices.size>1) {
             FilterHeading("SIM")
             FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -76,9 +78,9 @@ internal val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ ·
     }
 }
 
-@Composable internal fun History() {
-    var cursors by rememberSaveable { mutableStateOf(longArrayOf(Long.MAX_VALUE)) }
-    var mode by rememberSaveable { mutableStateOf("Chart") }
+@Composable internal fun History(mode:String) {
+    var cursors by rememberSaveable(mode) { mutableStateOf(longArrayOf(Long.MAX_VALUE)) }
+    var grade by rememberSaveable { mutableStateOf(Grade.ALL) }
     var enabled by rememberSaveable { mutableIntStateOf(1) }
     var slots by rememberSaveable { mutableIntStateOf(3) }
     var retry by remember { mutableIntStateOf(0) }
@@ -90,7 +92,7 @@ internal val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ ·
     var slot by rememberSaveable { mutableIntStateOf(0) }
     var showFilters by remember { mutableStateOf(false) }
     var available by remember { mutableStateOf(emptyList<Int>()) }
-    LaunchedEffect(cursors,retry,mode,startAt,endAt,slot) {
+    LaunchedEffect(cursors,retry,mode,startAt,endAt,slot,grade) {
         if(mode!="List" && mode!="Cells") return@LaunchedEffect
         val before=cursors.last()
         data=null
@@ -106,6 +108,8 @@ internal val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ ·
                 }
             }
             data=withContext(Dispatchers.IO) {
+                if(grade!=Grade.ALL) return@withContext Monitor.db.filtered(startAt,minOf(before,endAt),
+                    grade,mode=="Cells",false,0,slot,61)
                 val entries=Monitor.db.recent(minOf(before,endAt),mode=="Cells",startAt,slot)
                 entries.groupBy({it.first},{it.second}).toList()
             }
@@ -113,23 +117,20 @@ internal val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ ·
         catch(e:Exception) { failed=true }
     }
     val page=data.orEmpty().take(60)
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        for(name in listOf("Chart","List","Map","Cells")) FilterChip(mode==name,{cursors=longArrayOf(Long.MAX_VALUE);mode=name},{Text(name)})
-
-    }
     val screens=rememberSaveableStateHolder()
     if(mode=="Map") {
         screens.SaveableStateProvider(mode) {
-            Column(Modifier.fillMaxSize().reveal(mode)) { Timeline(true) { _,_,_,_ -> } }
+            Column(Modifier.fillMaxSize().reveal(mode)) { Timeline(true) { _,_,_,_,_ -> } }
         }
         return
     }
     if(mode=="List" || mode=="Cells") {
         val range=if(startAt==0L && endAt==Long.MAX_VALUE) "All time" else
             (if(startAt==0L) "Beginning" else clock(startAt))+" – "+(if(endAt==Long.MAX_VALUE) "Latest" else clock(endAt-1))
-        FilterBar(range+if(slot>0) " · SIM $slot" else "",{showFilters=true},{cursors=longArrayOf(Long.MAX_VALUE);retry++})
+        FilterBar(range+grade.suffix+if(slot>0) " · SIM $slot" else "",{showFilters=true},{cursors=longArrayOf(Long.MAX_VALUE);retry++})
     }
-    if(showFilters) ListFilters(startAt,endAt,slot,available,{showFilters=false}) { a,b,sim ->
+    if(showFilters) ListFilters(startAt,endAt,slot,available,grade,{showFilters=false}) { a,b,sim,quality ->
+        grade=quality
         startAt=a
         endAt=b
         slot=sim
@@ -139,14 +140,14 @@ internal val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ ·
     if(mode=="Chart") {
         Column(Modifier.fillMaxSize().reveal(mode).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             screens.SaveableStateProvider(mode) {
-                Timeline(false,slots=slots,enabled=enabled,options={sim,mask -> slots=sim;enabled=mask}) { rows,start,window,step ->
+                Timeline(false,slots=slots,enabled=enabled,options={sim,mask -> slots=sim;enabled=mask}) { rows,start,window,step,quality ->
                     Text(clock(start)+" – "+clock(start+window.duration-1),color=muted,fontSize=12.sp)
                     val observed=remember(rows) { rows.flatMap { it.second }.map { it.optInt("slot",0) }.filter { it>0 }.toSet() }
-                    val visible=observed.singleOrNull() ?: slots
-                    Coverage(start,start+window.duration,visible)
+                    val visible=if(quality!=Grade.ALL && slots!=3) slots else observed.singleOrNull() ?: slots
+                    if(quality==Grade.ALL) Coverage(start,start+window.duration,visible)
                     if(enabled==0) Text("Choose a measurement in Filters.",color=muted)
                     metrics.keys.forEachIndexed { i,metric ->
-                        if(enabled and (1 shl i)!=0) Plot(rows,metric,visible,start,window,step)
+                        if((quality==Grade.ALL || i<5) && enabled and (1 shl i)!=0) Plot(rows,metric,visible,start,window,step)
                     }
                 }
             }
@@ -167,6 +168,7 @@ internal val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ ·
                 when {
                     failed -> TextButton({retry++}) {Text("Could not read history. Retry")}
                     data==null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    page.isEmpty() && grade!=Grade.ALL -> Text("No matching readings.",color=muted)
                     page.isEmpty() && mode=="Cells" -> Text("No changes recorded. Enable Include location. Android 11+ must report the serving cell.",color=muted)
                     page.isEmpty() -> Text("No readings in this range.",color=muted)
                     else -> Text(clock(page.last().first)+"  –  "+clock(page.first().first),color=muted,fontSize=13.sp)
@@ -192,7 +194,7 @@ internal val metrics=linkedMapOf("rsrpDbm" to "RSRP · dBm","rsrqDb" to "RSRQ ·
                             if(location.has("accuracyMeters")) "  ±%.0f m".format(location.getDouble("accuracyMeters")) else "",
                             color=muted,fontSize=13.sp)
                     } else items.forEach { Text(summary(it),color=if(it.has("slot")) ink(it.optInt("slot")) else carbonBlue) }
-                    if(mode=="List") gaps[time]?.let { previous ->
+                    if(mode=="List" && grade==Grade.ALL) gaps[time]?.let { previous ->
                         Text("Recording gap · ${clock(previous)} – ${clock(time)}",color=muted,fontSize=12.sp)
                     }
                     HorizontalDivider(color=muted.copy(alpha=.18f))

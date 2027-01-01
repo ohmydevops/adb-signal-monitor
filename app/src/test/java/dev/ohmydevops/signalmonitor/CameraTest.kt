@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CameraTest {
+    @Test fun arrowsRequireClearSpaceBetweenMarkers() {
+        assertFalse(arrowFits(45f,16f,19f,17f))
+        assertTrue(arrowFits(52f,16f,19f,17f))
+        assertTrue(arrowFits(26f,4f,4f,17f))
+    }
+
     @Test fun cameraMovesBetweenEndpoints() {
         val a=Camera(.25,.25,12.0)
         val b=Camera(.75,.5,14.0)

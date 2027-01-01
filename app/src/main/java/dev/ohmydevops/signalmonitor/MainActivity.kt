@@ -88,6 +88,9 @@ class MainActivity:ComponentActivity() {
     val last=points.lastOrNull()
     val tabs=listOf("Overview","Details","History","Speed test","Settings","Learn","Live map")
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var historyExpanded by rememberSaveable { mutableStateOf(false) }
+    var historyMode by rememberSaveable { mutableStateOf("Chart") }
+    val historyState=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     LaunchedEffect(tab) { Monitor.update(c,overview=tab==0 || tab==6) }
     val permission=rememberLauncherForActivityResult(RequestPermission()) {}
     val drawer=rememberDrawerState(DrawerValue.Closed)
@@ -112,6 +115,22 @@ class MainActivity:ComponentActivity() {
             Column(Modifier.verticalScroll(rememberScrollState())) {
             for(i in listOf(0,2,6,3,1,4,5)) {
                 if(i==1) HorizontalDivider(Modifier.padding(horizontal=24.dp,vertical=10.dp))
+                if(i==2) {
+                    NavigationDrawerItem(icon={MenuIcon(i,if(tab==i) carbonBlue else muted)},
+                        label={Text("History")},badge={Text(if(historyExpanded) "▴" else "▾")},
+                        selected=tab==i && !historyExpanded,modifier=Modifier.padding(horizontal=12.dp),
+                        onClick={historyExpanded=!historyExpanded})
+                    androidx.compose.animation.AnimatedVisibility(historyExpanded) {
+                        Column {
+                            for(mode in listOf("Chart","List","Map","Cells")) {
+                                NavigationDrawerItem(label={Text(mode)},selected=tab==2 && historyMode==mode,
+                                    modifier=Modifier.padding(start=42.dp,end=12.dp),
+                                    onClick={historyMode=mode;tab=2;scope.launch { drawer.close() }})
+                            }
+                        }
+                    }
+                    continue
+                }
                 val t=if(i==1) "Signal details" else tabs[i]
                 NavigationDrawerItem(icon={MenuIcon(i,if(tab==i) carbonBlue else muted)},label={Text(if(i==4 && updates.available) "Settings · Update" else t)},selected=tab==i,
                     modifier=Modifier.padding(horizontal=12.dp,vertical=2.dp),
@@ -127,7 +146,7 @@ class MainActivity:ComponentActivity() {
                     for(y in listOf(.2f,.5f,.8f)) drawLine(carbonBlue,Offset(0f,size.height*y),Offset(size.width,size.height*y),2.dp.toPx())
                 }
             }
-            Text(if(tab==0) "Signal Monitor" else tabs[tab],Modifier.weight(1f).reveal(tab),fontSize=21.sp,fontWeight=FontWeight.Bold)
+            Text(if(tab==0) "Signal Monitor" else if(tab==2) "History · $historyMode" else tabs[tab],Modifier.weight(1f).reveal(tab),fontSize=21.sp,fontWeight=FontWeight.Bold)
             if(updates.available && tab!=4) TextButton({tab=4}) { Text("Update") }
             else if(tab<=1) Text(when { last==null -> "Loading"; last.error!=null -> "No data"; recording -> "● Recording"; else -> "● Live" },color=carbonBlue)
         }
@@ -138,8 +157,10 @@ class MainActivity:ComponentActivity() {
                     active=true
                     onStopOrDispose { active=false }
                 }
-                if(active) Timeline(true,live=true,openSettings={tab=4}) { _,_,_,_ -> }
-            } else if(tab==5) Guide() else if(tab==2) History() else
+                if(active) Timeline(true,live=true,openSettings={tab=4}) { _,_,_,_,_ -> }
+            } else if(tab==5) Guide() else if(tab==2) {
+                historyState.SaveableStateProvider("history") { History(historyMode) }
+            } else
             key(tab) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical=12.dp),
                     verticalArrangement=Arrangement.spacedBy(14.dp)) {

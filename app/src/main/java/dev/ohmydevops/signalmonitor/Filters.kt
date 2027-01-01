@@ -86,7 +86,7 @@ internal fun pickTime(c:Context,t:Long,done:(Long)->Unit) {
 }
 
 @Composable internal fun RangeFilters(map:Boolean,day:Boolean,window:Window,end:Long,resolution:Int,
-    slots:Int,enabled:Int,dismiss:()->Unit,apply:(Window,Long,Int,Int,Int)->Unit) {
+    slots:Int,enabled:Int,grade:Grade,events:Boolean,dismiss:()->Unit,apply:(Window,Long,Int,Int,Int,Grade,Boolean)->Unit) {
     val c=LocalContext.current
     var span by remember { mutableStateOf(window) }
     var until by remember { mutableLongStateOf(end) }
@@ -95,16 +95,20 @@ internal fun pickTime(c:Context,t:Long,done:(Long)->Unit) {
     var metricsMask by remember { mutableIntStateOf(enabled) }
     val start=until-span.duration
     val present=if(map) emptyList() else filterSlots(start,until)
-    val intervals=if(day) listOf(1,5,15,30,60) else
-        listOf(-1,0,1,5,15,30,60).filter { it<span.minutes && (it!=0 || span.minutes<=360) }
-    fun label(n:Int)=when(n) { -1->"Auto"; 0->"All samples"; else->"$n min" }
+    var quality by remember { mutableStateOf(grade) }
+    var changes by remember { mutableStateOf(events) }
+    val intervals=listOf(-1,0,10,30,60,300,900,1800,3600).filter {
+        it<span.minutes*60 && (it>0 || !day && (it<0 || span.minutes<=360))
+    }
     val step=if(interval<0) span.step else interval
     FilterPanel(if(map) "Map filters" else "Chart filters",dismiss,{
         if(!day) { span=Window.HOUR; until=System.currentTimeMillis()+1 }
-        interval=if(day) 1 else -1
+        interval=if(day) 60 else -1
+        quality=Grade.ALL
+        changes=false
         sim=3
         metricsMask=1
-    },{apply(span,until,interval,if(present.size<2) 3 else sim,metricsMask)},map || metricsMask!=0) {
+    },{apply(span,until,interval,if(present.size<2) 3 else sim,metricsMask,quality,changes)},map || (if(quality==Grade.ALL) metricsMask else metricsMask and 31)!=0) {
         FilterHeading("Time range")
         if(!day) {
             FilterChoice("Duration",span.label,Window.entries.map {it.label}) {
@@ -118,8 +122,15 @@ internal fun pickTime(c:Context,t:Long,done:(Long)->Unit) {
                 TextButton({until=minOf(until+span.duration,System.currentTimeMillis()+1)},enabled=until<System.currentTimeMillis()) { Text("Newer") }
             }
         } else Text(java.text.DateFormat.getDateInstance().format(java.util.Date(end-1)),color=muted,fontSize=13.sp)
-        FilterChoice("Interval",label(interval),intervals.map(::label)) { interval=intervals[it] }
-        Text(if(step==0) "Every recorded sample" else "Last reading per $step min",color=muted,fontSize=12.sp)
+        if(map) {
+            val views=listOf("Route","Cell changes")
+            FilterChoice("Map",views[if(changes) 1 else 0],views) { changes=it==1 }
+        }
+        if(!changes) {
+            FilterChoice("Interval",intervalText(interval),intervals.map(::intervalText)) { interval=intervals[it] }
+            Text(if(step==0) "Every recorded sample" else "Last match per ${intervalText(step)}",color=muted,fontSize=12.sp)
+        } else Text("Every cell change with a saved GPS fix.",color=muted,fontSize=12.sp)
+        GradeChoice(quality) { quality=it }
         if(!map) {
             if(present.size>1) {
                 FilterHeading("SIM")
@@ -128,6 +139,7 @@ internal fun pickTime(c:Context,t:Long,done:(Long)->Unit) {
                 }
             }
             metrics.values.forEachIndexed { i,name ->
+                if(quality!=Grade.ALL && i>=5) return@forEachIndexed
                 if(i==0 || i==5) FilterHeading(if(i==0) "Signal measurements" else "Speed tests")
                 val flag=1 shl i
                 val checked=metricsMask and flag!=0
@@ -137,7 +149,7 @@ internal fun pickTime(c:Context,t:Long,done:(Long)->Unit) {
                     Checkbox(checked,null)
                 }
             }
-            if(metricsMask==0) Text("Select a measurement.",color=muted)
+            if(metricsMask==0 || quality!=Grade.ALL && metricsMask and 31==0) Text("Select a measurement.",color=muted)
         }
     }
 }

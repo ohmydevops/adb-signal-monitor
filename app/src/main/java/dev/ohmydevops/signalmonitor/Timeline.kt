@@ -17,17 +17,17 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 
 internal typealias Groups=List<Pair<Long,List<JSONObject>>>
-internal enum class Window(val label:String,val minutes:Int,val step:Int) {
+internal enum class Window(val label:String,val minutes:Int,private val stepMinutes:Int) {
     MINUTE("1 min",1,0), FIVE("5 min",5,0), HOUR("1 hr",60,5),
     SIX("6 hr",360,15), DAY("24 hr",1440,60), WEEK("7 days",10080,360);
     val duration get()=minutes*60000L
-    val bucket get()=step*60000L
+    val step get()=stepMinutes*60
 }
 
 // A bucket represents one real instant, including all SIMs at that instant.
 // No JSON1 dependency on older Android SQLite versions.
 internal fun Archive.range(start:Long,window:Window,map:Boolean,step:Int=window.step,until:Long=start+window.duration):Groups {
-    val width=(step*60000L).coerceAtLeast(1)
+    val width=(step*1000L).coerceAtLeast(1)
     val where=if(map) """AND slot>0 AND instr(data,'"location":{')>0""" else ""
     val sql="""SELECT time,data FROM history WHERE time IN (
         SELECT max(time) FROM history WHERE time>=? AND time<? $where
@@ -102,7 +102,7 @@ private val dayLabel=DateTimeFormatter.ofPattern("EEE, d MMM yyyy",Locale.ENGLIS
     }
 }
 
-@Composable internal fun Timeline(map:Boolean,live:Boolean=false,openSettings:()->Unit={},slots:Int=3,enabled:Int=1,options:(Int,Int)->Unit={_,_->},body:@Composable (Groups,Long,Window,Int)->Unit) {
+@Composable internal fun Timeline(map:Boolean,live:Boolean=false,openSettings:()->Unit={},slots:Int=3,enabled:Int=1,options:(Int,Int)->Unit={_,_->},body:@Composable (Groups,Long,Window,Int,Grade)->Unit) {
     val c=LocalContext.current
     var ordinal by rememberSaveable { mutableIntStateOf(if(map) Window.DAY.ordinal else Window.HOUR.ordinal) }
     val window=Window.entries[ordinal]
@@ -115,11 +115,13 @@ private val dayLabel=DateTimeFormatter.ofPattern("EEE, d MMM yyyy",Locale.ENGLIS
     var refresh by remember { mutableIntStateOf(0) }
     var following by rememberSaveable { mutableStateOf(false) }
     val opened=remember { System.currentTimeMillis() }
-    var resolution by rememberSaveable { mutableIntStateOf(if(map && !live) 1 else -1) }
-    val step=if(resolution<0) window.step else resolution
+    var resolution by rememberSaveable { mutableIntStateOf(if(map && !live) 60 else -1) }
+    var grade by rememberSaveable { mutableStateOf(Grade.ALL) }
+    var events by rememberSaveable { mutableStateOf(false) }
+    val step=if(events) 0 else if(resolution<0) window.step else resolution
     var failed by remember { mutableStateOf(false) }
-    var rows by remember(start,until,window,map,step,live,refresh) { mutableStateOf<Groups?>(null) }
-    LaunchedEffect(start,until,window,map,step,live,refresh) {
+    var rows by remember(start,until,window,map,step,live,refresh,grade,events,slots) { mutableStateOf<Groups?>(null) }
+    LaunchedEffect(start,until,window,map,step,live,refresh,grade,events,slots) {
         failed=false
         try {
             if(live) {
@@ -141,7 +143,11 @@ private val dayLabel=DateTimeFormatter.ofPattern("EEE, d MMM yyyy",Locale.ENGLIS
                     }
                     rows=accumulated
                 }
-            } else rows=withContext(Dispatchers.IO) { Monitor.db.range(start,window,map,step,until) }
+            } else rows=withContext(Dispatchers.IO) {
+                if(events || grade!=Grade.ALL) Monitor.db.filtered(start,until,grade,events,map,step,
+                    if(!map && slots in 1..2) slots else 0)
+                else Monitor.db.range(start,window,map,step,until)
+            }
         }
         catch(e:CancellationException) { throw e }
         catch(e:Exception) { failed=true }
@@ -150,7 +156,7 @@ private val dayLabel=DateTimeFormatter.ofPattern("EEE, d MMM yyyy",Locale.ENGLIS
     fun chooseDay(day:LocalDate) {
         savedDay=day.toString()
         ordinal=Window.DAY.ordinal
-        resolution=1
+        resolution=60
         end=dayBounds(day,ZoneId.systemDefault()).second
         refresh++
     }
@@ -161,7 +167,7 @@ private val dayLabel=DateTimeFormatter.ofPattern("EEE, d MMM yyyy",Locale.ENGLIS
             rows.orEmpty().flatMap { it.second }.map { it.optInt("slot",0) }.filter { it>0 }.distinct().size>1
         }
         val summary=(date?.let(dayLabel::format) ?: window.label)+" · "+
-            (if(step==0) "All samples" else "Every $step min")+
+            (if(events) "Cell changes" else if(step==0) "All samples" else "Every ${intervalText(step)}")+grade.suffix+
             (if(!map && multiple && slots in 1..2) " · SIM $slots" else "")
         FilterBar(summary,{custom=false;choosing=true},{
             if(date==null && until>=opened) end=System.currentTimeMillis()+1
@@ -171,7 +177,9 @@ private val dayLabel=DateTimeFormatter.ofPattern("EEE, d MMM yyyy",Locale.ENGLIS
             val daily=date!=null && !custom
             RangeFilters(map,daily,if(custom) Window.HOUR else window,
                 if(custom) System.currentTimeMillis()+1 else until,if(custom) -1 else resolution,
-                slots,enabled,{choosing=false}) { span,finish,interval,sim,mask ->
+                slots,enabled,grade,events,{choosing=false}) { span,finish,interval,sim,mask,quality,changes ->
+                grade=quality
+                events=changes
                 if(!daily) savedDay=null
                 ordinal=span.ordinal
                 end=finish
@@ -210,21 +218,23 @@ private val dayLabel=DateTimeFormatter.ofPattern("EEE, d MMM yyyy",Locale.ENGLIS
                 }
             }
         }
+        data.isEmpty() && events -> Text("No matching cell changes with a saved GPS fix.",Modifier.padding(16.dp),color=muted)
+        data.isEmpty() && grade!=Grade.ALL -> Text("No matching readings in this range.",Modifier.padding(16.dp),color=muted)
         data.isEmpty() && !map -> Text(clock(start)+" – "+clock(end-1)+" · No records in this range.",color=muted)
         data.isEmpty() -> Column(Modifier.padding(16.dp)) {
             Text("No saved GPS points for this "+if(date==null) "range." else "day.",color=muted)
             if(date!=null) TextButton({chooseDay(date.minusDays(1))}) { Text("‹ Previous day") }
         }
-        map -> key(start,step,live) {
-            RouteMap(if(live) data else data.asReversed(),if(live) 0 else step*60000L,live,live && following,{following=it},preview) { time ->
-                val bucket=step*60000L
+        map -> key(start,step,live,grade,events) {
+            RouteMap(if(live) data else data.asReversed(),if(live) 0 else step*1000L,live,live && following,{following=it},preview) { time ->
+                val bucket=step*1000L
                 val bucketStart=start+(time-start)/bucket*bucket
                 savedDay=null
                 resolution=0
                 ordinal=Window.FIVE.ordinal
-                end=if(step==5) bucketStart+Window.FIVE.duration else time+1
+                end=if(step==300) bucketStart+Window.FIVE.duration else time+1
             }
         }
-        else -> body(data,start,window,step)
+        else -> body(data,start,window,step,grade)
     }
 }

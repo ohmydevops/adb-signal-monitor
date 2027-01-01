@@ -6,6 +6,33 @@ import org.json.JSONObject
 import java.io.StringWriter
 
 class ArchiveTest {
+    @Test fun subminuteBucketsQualityAndEventsUseRealSamples() {
+        Archive(InstrumentationRegistry.getInstrumentation().targetContext).use { db ->
+            db.clear()
+            val fix=JSONObject().put("latitude",35.7).put("longitude",51.4).put("fixEpochMillis",1000L)
+            for(t in listOf(1000L,6000L,11000L,16000L,31000L)) {
+                val row=Reading(1,"A","LTE",3,-88,if(t==6000L) -17 else -9,null,null).json()
+                    .put("location",fix).put("intervalSeconds",5)
+                if(t==11000L || t==16000L) row.put("previousCell","old").put("cell","new")
+                db.save(t,1,row)
+                db.save(t,2,Reading(2,"B","LTE",2,-95,-12,null,null).json().put("location",fix))
+            }
+            check(db.range(0,Window.MINUTE,true,10).map{it.first}==listOf(31000L,16000L,6000L))
+            check(db.range(0,Window.MINUTE,true,30).map{it.first}==listOf(31000L,16000L))
+            val good=db.filtered(0,60000,Grade.GOOD,false,true,10)
+            check(good.map { it.first }==listOf(31000L,16000L,1000L))
+            check(good.none { it.second.first().optBoolean("linkedToPrevious") })
+            check(good.all { mapPin(it.second).singleSlot==null && mapPin(it.second).second.pin==Pin.FILTERED })
+            check(good.first().second.last().getString("carrier")=="B")
+            check(db.filtered(0,60000,Grade.POOR,false,true,30).single().first==6000L)
+            check(db.filtered(0,60000,Grade.FAIR,false,false,0,2).size==5)
+            val changes=db.filtered(0,60000,Grade.ALL,true,true,0)
+            check(changes.map { it.first }==listOf(16000L,11000L))
+            check(changes.first().second.first().optBoolean("breakBefore"))
+            db.clear()
+        }
+    }
+
     @Test fun archiveRollsOverWithoutSplittingSimPairs() {
         val c=InstrumentationRegistry.getInstrumentation().targetContext
         Archive(c).use { db ->

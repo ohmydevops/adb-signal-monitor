@@ -1,1 +1,1 @@
-History now uses a consistent filter panel with Apply, Cancel and Reset. Filter cell changes by time or SIM. Learn follows a photo from phone to server, explains the readings and offers a deeper radio guide.
+Expand History to open Chart, List, Map or Cells. Filter by signal quality and switch the map between routes and recorded cell changes. Explore 10- and 30-second intervals. Short segments keep their route line without overlapping arrows.

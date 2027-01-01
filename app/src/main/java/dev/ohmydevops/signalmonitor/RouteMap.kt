@@ -167,11 +167,13 @@ internal fun signalBrief(s:Reading):String {
 internal enum class Pin(val title:String,val color:Color) {
     GOOD("Good",Color(0xff39d993)), FAIR("Fair",Color(0xffffcf49)),
     POOR("Poor",Color(0xffff606a)), UNKNOWN("Unknown",Color(0xff9aabbe)),
+    FILTERED("Filtered",Color(0xff293e60)),
     LOST("No service",Color(0xffff606a)), EMERGENCY("Emergency only",Color(0xffff606a))
 }
 
 internal fun pinFor(sample:JSONObject?):Pin {
     if(sample==null) return Pin.UNKNOWN
+    if(sample.optBoolean("filteredOut")) return Pin.FILTERED
     return when(sample.optString("event")) {
         "No service" -> Pin.LOST
         "Emergency only" -> Pin.EMERGENCY
@@ -226,7 +228,10 @@ private fun DrawScope.signalPoint(pos:Offset,marker:MapPin,radius:Float,
         }
         val mid=if(single!=null) pos else pos+Offset(radius*(if(left) -.46f else .46f),0f)
         val lost=side.pin==Pin.LOST || side.pin==Pin.EMERGENCY
-        if(labels!=null) {
+        if(side.pin==Pin.FILTERED) {
+            val arm=Offset(radius*.21f,0f)
+            drawLine(Color.White,mid-arm,mid+arm,1.4.dp.toPx(),StrokeCap.Round)
+        } else if(labels!=null) {
             val text=if(single!=null) "S$single" else if(left) "S1" else "S2"
             drawContext.canvas.nativeCanvas.drawText(text,mid.x,mid.y-(labels.ascent()+labels.descent())/2,labels)
             if(lost) drawContext.canvas.nativeCanvas.drawText("×",mid.x,mid.y+11.dp.toPx(),labels)
@@ -265,6 +270,10 @@ private fun DrawScope.routeSegment(from:Offset,to:Offset,streets:Boolean) {
     drawLine(edge.copy(alpha=.9f),from,to,5.dp.toPx(),StrokeCap.Round)
     drawLine(if(streets) Color(0xff1855ba) else Color(0xff69afff),from,to,3.dp.toPx(),StrokeCap.Round)
 }
+
+// Include outlines and leave a minimum clear span for the chevron.
+internal fun arrowFits(distance:Float,fromRadius:Float,toRadius:Float,clearance:Float)=
+    distance>=fromRadius+toRadius+clearance
 
 private fun DrawScope.directionArrow(center:Offset,unit:Offset) {
     val side=Offset(-unit.y,unit.x)*4.dp.toPx()
@@ -377,34 +386,48 @@ private fun DrawScope.directionArrow(center:Offset,unit:Offset) {
                 val arrows=mutableListOf<Pair<Offset,Offset>>()
                 val spacing=when { camera.level>=17 -> 54.dp; detailed -> 34.dp; else -> 26.dp }.toPx()
                 var anchor=0
-                for(i in 1..points.lastIndex) {
+                fun linked(i:Int):Boolean {
+                    if(i !in 1..points.lastIndex) return false
                     val sample=rows[i].second.first()
-                    val linked=rows[i].first>rows[i-1].first && if(bucket>0) sample.optBoolean("linkedToPrevious")
+                    return rows[i].first>rows[i-1].first && if(bucket>0) sample.optBoolean("linkedToPrevious")
                         else !sample.optBoolean("breakBefore") &&
                             connected(rows[i-1].first,rows[i].first,sample.optInt("intervalSeconds",5))
-                    if(!linked) {
-                        markers[i-1]=true
+                }
+                fun labelAt(i:Int)=camera.level>=17 && (i==index || (at(i)-at(index)).getDistance()>42.dp.toPx())
+                fun radiusAt(i:Int)=when {
+                    !detailed && !live -> if(i==index) 8.dp else 4.dp
+                    !detailed -> if(i==index) 5.dp else 3.dp
+                    labelAt(i) -> if(i==index) 19.dp else 16.dp
+                    i==index -> 10.dp
+                    else -> 6.dp
+                }.toPx()
+                for(i in 1..points.lastIndex) {
+                    if(!linked(i)) {
                         anchor=i
                         continue
                     }
                     routeSegment(at(i-1),at(i),streets)
                     // Keep every bend in the line, even when adjacent dots overlap.
                     val distance=(at(i)-at(anchor)).getDistance()
-                    if(distance<spacing && i!=index && i!=points.lastIndex &&
+                    if(distance<spacing && i!=index && linked(i+1) &&
                         !pins[i].first.changed && !pins[i].second.changed) {
                         markers[i]=false
                         continue
                     }
-                    if(camera.level>=9 && distance>=spacing-4.dp.toPx()) {
+                    val fromRadius=radiusAt(anchor)
+                    val toRadius=radiusAt(i)
+                    if(camera.level>=9 && arrowFits(distance,fromRadius,toRadius,17.dp.toPx())) {
                         // Follow the tangent of the actual segment at half the path length.
-                        var half=0f
+                        var half=(fromRadius-toRadius)*.5f
                         for(j in anchor+1..i) half+=(at(j)-at(j-1)).getDistance()*.5f
                         for(j in anchor+1..i) {
                             val delta=at(j)-at(j-1)
                             val length=delta.getDistance()
                             if(length>0f && half<=length) {
                                 val unit=delta/length
-                                arrows.add((at(j-1)+unit*half) to unit)
+                                val mid=at(j-1)+unit*half
+                                if((mid-at(anchor)).getDistance()>fromRadius+7.dp.toPx() &&
+                                    (mid-at(i)).getDistance()>toRadius+7.dp.toPx()) arrows.add(mid to unit)
                                 break
                             }
                             half-=length
@@ -412,24 +435,17 @@ private fun DrawScope.directionArrow(center:Offset,unit:Offset) {
                     }
                     anchor=i
                 }
-                fun point(i:Int,selectedPoint:Boolean) {
+                fun point(i:Int) {
                     val pos=at(i)
                     if(pos.x !in -100f..(size.width+100f) || pos.y !in -100f..(size.height+100f)) return
-                    val showLabel=camera.level>=17 && (selectedPoint ||
-                        (pos-at(index)).getDistance()>42.dp.toPx())
-                    val radius=when {
-                        !detailed && !live -> if(selectedPoint) 8.dp else 4.dp
-                        !detailed -> if(selectedPoint) 5.dp else 3.dp
-                        showLabel -> if(selectedPoint) 19.dp else 16.dp
-                        selectedPoint -> 10.dp
-                        else -> 6.dp
-                    }.toPx()
+                    val showLabel=labelAt(i)
+                    val radius=radiusAt(i)
                     signalPoint(pos,pins[i],radius,detailed || !live,if(showLabel) labelPaint else null)
                 }
                 if(!transient) {
-                    for(i in points.indices) if(i!=index && markers[i]) point(i,false)
+                    for(i in points.indices) if(i!=index && markers[i]) point(i)
                     for((mid,direction) in arrows) directionArrow(mid,direction)
-                    point(index,true)
+                    point(index)
                 }
                 if(tracking!=null) {
                     val position=view.position(latest)
@@ -477,7 +493,8 @@ private fun DrawScope.directionArrow(center:Offset,unit:Offset) {
                         horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                         Text("S$slot",Modifier.background(outline,RoundedCornerShape(6.dp))
                             .padding(horizontal=6.dp,vertical=2.dp),color=ink(slot),fontSize=12.sp)
-                        Text(carrier,color=Color.White,fontSize=13.sp)
+                        val excluded=items.any { it.optInt("slot")==slot && it.optBoolean("filteredOut") }
+                        Text(carrier+if(excluded) " · −" else "",color=if(excluded) muted else Color.White,fontSize=13.sp)
                     }
                 }
             }
@@ -512,7 +529,7 @@ private fun DrawScope.directionArrow(center:Offset,unit:Offset) {
         Text("%.6f, %.6f".format(points[index].lat,points[index].lon)+
             if(loc.has("accuracyMeters")) " · ±%.1f m".format(loc.getDouble("accuracyMeters")) else "",color=muted,fontSize=13.sp)
         Text("GPS fix · "+clock(loc.getLong("fixEpochMillis")),color=muted,fontSize=12.sp)
-        items.filter { it.has("slot") }.forEach { sample ->
+        items.filter { it.has("slot") && !it.optBoolean("filteredOut") }.forEach { sample ->
             val pin=pinFor(sample)
             Text(summary(sample),color=pin.color)
             if(sample.has("rsrqDb")) Text("RSRQ · ${sample.optInt("rsrqDb")} dB · ${pin.title}",color=pin.color)
@@ -527,7 +544,7 @@ private fun DrawScope.directionArrow(center:Offset,unit:Offset) {
         Text("● Good    ≥ −10 dB",color=Pin.GOOD.color)
         Text("● Fair       −15 to below −10 dB",color=Pin.FAIR.color)
         Text("● Poor     < −15 dB",color=Pin.POOR.color)
-        Text("Gray means no quality reading. A red × marks no service or emergency only. A violet arc marks a cell change on that side.",color=muted)
+        Text("A dash marks a filtered SIM. Gray means no quality reading. A red × marks no service or emergency only. A violet arc marks a cell change on that side.",color=muted)
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text("Street map",Modifier.weight(1f))
             Switch(streets,{streets=it; prefs.edit().putBoolean("streets",it).apply()})
