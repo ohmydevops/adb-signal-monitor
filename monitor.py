@@ -1,11 +1,24 @@
-"""Local dual-SIM monitor. Only selected numeric radio measurements leave ADB."""
+"""Local dual-SIM monitor. Live radio and device readings, with radio-only history."""
 import uuid, json, os, re, shutil, sqlite3, subprocess, sys, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
-ADB = os.getenv("ADB") or shutil.which("adb") or str(Path.home()/"Library/Android/sdk/platform-tools/adb")
+def find_adb():
+    override = os.getenv("ADB") or shutil.which("adb")
+    if override:
+        return override
+    roots = [os.getenv("ANDROID_HOME"), os.getenv("ANDROID_SDK_ROOT"),
+             Path.home()/"Library/Android/sdk", Path.home()/"Android/Sdk",
+             Path(os.getenv("LOCALAPPDATA", Path.home()/"AppData/Local"))/"Android/Sdk"]
+    name = "adb.exe" if os.name == "nt" else "adb"
+    paths = [ROOT/"platform-tools"/name] + [Path(base)/"platform-tools"/name for base in roots if base]
+    return next((str(path) for path in paths if path.is_file()), name)
+
+ADB = find_adb()
+ASSETS = {"/manifest.webmanifest":"application/manifest+json", "/sw.js":"text/javascript",
+          "/icon-192.png":"image/png", "/icon-512.png":"image/png"}
 DB = ROOT/"buffer.sqlite"
 HOSTS = {"localhost:8765", "127.0.0.1:8765"}
 state = {"error":"Checking phone…"}
@@ -14,7 +27,11 @@ QUERY = """getprop gsm.sim.operator.numeric
 getprop gsm.network.type
 getprop ro.product.model
 dumpsys telephony.registry | grep -E '^  Phone Id=|^    m(SignalStrength|ServiceState)=' | head -6
-dumpsys battery | grep -E '^  (level|temperature):'
+dumpsys battery | grep -E '^  (level|temperature|status):'
+head -1 /proc/stat
+grep -E '^(MemTotal|MemAvailable):' /proc/meminfo
+df -k /data | awk 'NR==2 {print "disk:", $2, $3}'
+wm size
 cmd wifi status | grep WifiInfo | grep -oE 'RSSI: -?[0-9]+'
 """
 
@@ -30,7 +47,28 @@ def number(body, key, low=-150, high=150):
     value = int(field(body, key+r"(-?\d+)", "2147483647"))
     return value if low <= value <= high else None
 
-def read():
+def device_stats(body, previous=None):
+    stats = {"charging": number(body, r"\n  status: ", 1, 5),
+             "screen": field(body, r"Physical size: (\d+x\d+)")}
+    ticks = [int(n) for n in field(body, r"\ncpu +([0-9 ]+)", "").split()[:8]]
+    if len(ticks) >= 5:
+        current = sum(ticks), ticks[3] + ticks[4]
+        if previous and current[0] > previous[0] and current[1] >= previous[1]:
+            busy = 1 - (current[1] - previous[1]) / (current[0] - previous[0])
+            if 0 <= busy <= 1:
+                stats["cpu"] = round(100 * busy, 1)
+        if previous is not None:
+            previous[:] = current
+    total = int(field(body, r"MemTotal:\s+(\d+)", "0"))
+    free = int(field(body, r"MemAvailable:\s+(\d+)", "-1"))
+    if total and 0 <= free <= total:
+        stats["ram"] = [total - free, total]
+    disk = re.search(r"disk: (\d+) (\d+)", body)
+    if disk and int(disk[1]) > 0:
+        stats["disk"] = [int(disk[2]), int(disk[1])]
+    return stats
+
+def read(previous=None):
     codes, nets, model, body = shell(QUERY).split("\n", 3)
     if "permission denial" in body.lower():
         raise PermissionError("Android permission denied")
@@ -56,7 +94,7 @@ def read():
                      field(raw,"isUsingCarrierAggregation=(true|false)"),
                      field(raw,"mIsDataRoamingFromRegistration=(true|false)"),
                      number(sig,"ssRsrp = ?"),number(sig,"ssRsrq = ?"),number(sig,"ssSinr = ?")])
-    return dict(t=time.time(), model=model, s=sims, b=number(body,"level: "),
+    return dict(device=device_stats(body, previous), t=time.time(), model=model, s=sims, b=number(body,"level: "),
                 temp=number(body,"temperature: ",-500,1000), wifi=number(body,"RSSI: "))
 
 def aggregate(rows, sample):
@@ -95,6 +133,7 @@ def diagnose(exc):
 
 def poll():
     global state
+    previous = []
     rows = {}
     with sqlite3.connect(DB) as db:
         for k,data in db.execute("SELECT k,data FROM radio WHERE m=?", (int(time.time()//60),)):
@@ -102,9 +141,10 @@ def poll():
         saved = 0
         while True:
             try:
-                state = read()
+                state = read(previous)
                 aggregate(rows,state)
             except (OSError,ValueError,subprocess.SubprocessError) as exc:
+                previous.clear()
                 state = {"error":diagnose(exc)}
             now = time.time()
             if now-saved >= 10:
@@ -151,11 +191,11 @@ def speed(slot):
 class Handler(BaseHTTPRequestHandler):
     def valid(self):
         return self.headers.get("Host") in HOSTS and self.headers.get("Sec-Fetch-Site","none") in ("none","same-origin")
-    def reply(self,obj):
+    def reply(self,obj,mime=None):
         html=isinstance(obj,bytes)
         data=obj if html else json.dumps(obj).encode()
         self.send_response(200)
-        self.send_header("Content-Type",("text/html" if html else "application/json")+"; charset=utf-8")
+        self.send_header("Content-Type",mime or ("text/html" if html else "application/json")+"; charset=utf-8")
         self.send_header("Content-Length",str(len(data)))
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Frame-Options","DENY")
@@ -165,6 +205,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid():
             return self.send_error(403)
         url=urlsplit(self.path)
+        if url.path in ASSETS:
+            return self.reply((ROOT/url.path[1:]).read_bytes(), ASSETS[url.path])
         if url.path=="/":
             return self.reply((ROOT/"index.html").read_bytes())
         if url.path=="/live":
@@ -192,7 +234,18 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 if __name__=="__main__":
-    server=ThreadingHTTPServer(("127.0.0.1",8765),Handler)
+    try:
+        server=ThreadingHTTPServer(("127.0.0.1",8765),Handler)
+    except OSError:
+        import http.client
+        connection=http.client.HTTPConnection("127.0.0.1",8765,timeout=2)
+        connection.request("GET","/manifest.webmanifest")
+        if connection.getresponse().read() != (ROOT/"manifest.webmanifest").read_bytes():
+            raise
+        if "--quiet" not in sys.argv:
+            webbrowser.open("http://127.0.0.1:8765/")
+        sys.exit(0)
+    print("Signal Monitor is running at http://127.0.0.1:8765/ — keep this window open.".replace("—","-"))
     with sqlite3.connect(DB) as db:
         db.execute("CREATE TABLE IF NOT EXISTS radio(k TEXT PRIMARY KEY,m INTEGER,updated REAL,data TEXT)")
     threading.Thread(target=poll,daemon=True).start()

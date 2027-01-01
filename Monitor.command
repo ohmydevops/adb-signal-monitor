@@ -1,3 +1,4 @@
 #!/bin/zsh
 cd "${0:A:h}"
-exec /usr/bin/python3 monitor.py
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+exec python3 monitor.py

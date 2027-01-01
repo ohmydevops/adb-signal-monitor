@@ -41,3 +41,19 @@ class ConnectionTest(unittest.TestCase):
         shell.side_effect=['','','previous 5 10 20','current 120 2000 1000']
         result=monitor.speed(-2)
         self.assertEqual((result['down'],result['up'],result['latency']),(16,8,120))
+
+class DeviceStatsTest(unittest.TestCase):
+    def test_live_usage(self):
+        previous = []
+        first = monitor.device_stats("\ncpu 10 0 10 80 0", previous)
+        self.assertNotIn("cpu", first)
+        stats = monitor.device_stats("""
+cpu 20 0 20 155 5
+MemTotal: 1000 kB
+MemAvailable: 320 kB
+disk: 1200 840
+Physical size: 1440x3088
+  status: 2
+""", previous)
+        self.assertEqual(stats, dict(cpu=20, ram=[680,1000], disk=[840,1200],
+                                     screen="1440x3088", charging=2))

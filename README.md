@@ -2,12 +2,28 @@
 
 A local dashboard for comparing two Android radios over USB or wireless ADB. Python standard library, browser Canvas and IndexedDB. No cloud account or hosted dashboard.
 
-## Run
+[Project page](https://ohmydevops.github.io/adb-signal-monitor/) · [فارسی](README.fa.md) · [Download ZIP](https://github.com/ohmydevops/adb-signal-monitor/archive/refs/heads/main.zip)
 
-1. Install Python 3.9+ and Android SDK Platform Tools. Put adb on PATH or set the ADB environment variable to the executable.
-2. Authorize a single Android device. For wireless debugging use Android's pairing screen with `adb pair HOST:PAIR_PORT`, then `adb connect HOST:DEBUG_PORT` if needed. Verify with `adb devices`. Keep wireless debugging on a trusted network.
-3. Run `python3 monitor.py` (Windows: `py monitor.py`). On macOS you can also double-click Monitor.command.
-4. Keep the collector running and visit http://127.0.0.1:8765/ in the same browser profile. Use --quiet to skip auto-open. Stop with Ctrl+C.
+![Signal Monitor with illustrative data](docs/dashboard.png)
+
+## Copy this prompt for your agent
+
+```text
+Clone https://github.com/ohmydevops/adb-signal-monitor, detect my OS and install missing prerequisites. Guide me through Android USB or Wi-Fi debugging, verify ADB, start the dashboard, check live readings and give me the local URL.
+```
+
+## Quick start
+
+1. Download and extract the ZIP. Install [Python 3.9+](https://www.python.org/downloads/) and [Platform Tools](https://developer.android.com/tools/releases/platform-tools). Put the extracted platform-tools folder beside monitor.py or add adb to PATH.
+2. Launch the monitor using the table below. No pip packages are needed.
+3. Open [Connect](http://127.0.0.1:8765/#connect) and follow the USB or Wi-Fi steps. Keep one authorized Android device connected. For a bundled adb, run the commands in the platform-tools directory using ./adb or .\adb.exe in PowerShell.
+4. Keep the terminal running. To install the web app, open [Settings](http://127.0.0.1:8765/#settings) in a regular Chrome or Edge window and select Install when offered. The app still needs the local collector for live readings.
+
+| OS | Launcher | Terminal alternative |
+| --- | --- | --- |
+| Windows | Monitor.cmd | `py -3 monitor.py` |
+| macOS | Monitor.command | `python3 monitor.py` |
+| Linux | `sh Monitor.sh` | `python3 monitor.py` |
 
 ## Measurements and retention
 
