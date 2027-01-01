@@ -18,14 +18,20 @@ internal object Gps : LocationListener {
 
     fun allowed(c:Context)=c.checkSelfPermission(ACCESS_FINE_LOCATION)==PERMISSION_GRANTED
     fun start(c:Context) {
-        if(!allowed(c)) { status.value="Precise location is required"; return }
+        if(c.checkSelfPermission(ACCESS_FINE_LOCATION)!=PERMISSION_GRANTED) { status.value="Precise location is required"; return }
         val lm=c.applicationContext.getSystemService(LocationManager::class.java) ?: return
-        runCatching {
+        try {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER,5000L,0f,this,Looper.getMainLooper())
             manager=lm
             enabled.value=true
             status.value=if(lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) "Waiting for GPS" else "GPS off"
-        }.onFailure { stop(); status.value="GPS unavailable" }
+        } catch(e:SecurityException) {
+            stop()
+            status.value="Permission denied"
+        } catch(e:IllegalArgumentException) {
+            stop()
+            status.value="GPS unavailable"
+        }
     }
 
     fun stop() {
@@ -43,7 +49,7 @@ internal object Gps : LocationListener {
     override fun onLocationChanged(location:Location) {
         if(enabled.value) {
             fix=Location(location)
-            status.value="GPS on"
+            status.value="Active"
         }
     }
 
