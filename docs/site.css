@@ -109,3 +109,7 @@ canvas{display:block;width:100%;height:clamp(180px,24vh,300px);margin:10px 0}
 .guide figure{margin:0;align-self:start}
 .guide figcaption{text-align:center;font-size:.85rem;margin-top:12px}
 .guide+.guide{margin-top:40px}
+.cta[aria-busy]{cursor:progress;text-align:center}
+.cta[aria-busy]::before{content:"";display:inline-block;width:.8em;height:.8em;margin-right:.5em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-.12em;animation:download-spin .75s linear infinite}
+@keyframes download-spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.cta[aria-busy]::before{animation:none}}
