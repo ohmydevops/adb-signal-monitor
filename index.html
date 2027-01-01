@@ -20,9 +20,15 @@ td,th{padding:11px 10px;border-bottom:1px solid #283549}th{color:#96abc4}
 .scroll{overflow:auto;max-height:320px}#tip{min-height:22px}#storage{display:block;margin-top:12px}
 @media(max-width:850px){main{grid-template-columns:1fr;gap:20px}.grid{grid-template-columns:repeat(2,1fr)}.panel{padding:15px}}
 </style>
-<nav><a href="#cards">Live signals</a><a href="#history">Signal history</a><a href="#speed">Speed test</a><a href="#settings">Storage</a></nav>
-<main><div id=cards></div><aside><div class=phone><div class=row><span id=bat></span><span id=bars></span></div><div class=clock id=clock></div><span id=model>Android</span><div class=glass id=info></div></div></aside></main>
-<footer><span id=stamp></span><span dir=ltr>LTE signal strength · Last 60 seconds</span></footer>
+<nav aria-label="Monitor">
+<a href="#cards">Overview</a><a href="#details">Details</a><a href="#history">History</a><a href="#speed">Speed test</a><a href="#settings">Settings</a></nav>
+<main><article id=overview>
+<div class="row heading"><h3>Signal strength</h3><small>LTE · RSRP</small></div>
+<div id=cards></div>
+<canvas id=trend aria-label="Live LTE signal strength in dBm for both SIMs"></canvas>
+<div class="row bottom"><small id=stamp></small><a href="#history">View history →</a></div>
+</article><aside><div class=phone><div class=row><span id=bat></span><span id=bars></span></div><div class=clock id=clock></div><span id=model>Android</span><div class=glass id=info></div></div></aside></main>
+<article class=panel id=details><h3>Radio details</h3><small>LTE quality by RSRQ · Good ≥ −10 dB · Fair ≥ −15 dB · Poor below −15 dB</small><div id=radios></div></article>
 <style>
 canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Arial,sans-serif}#status,.clock,#stamp{font-variant-numeric:tabular-nums}header{flex-direction:row-reverse}h2{font-size:21px}.flash{animation:beat .65s ease-out}@keyframes beat{from{box-shadow:0 0 0 1px #66ebbc,0 0 18px #66ebbc55}to{box-shadow:0 0 0 8px transparent}}.glass{margin-top:89px}article{padding:18px 22px}
 </style>
@@ -36,8 +42,8 @@ canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Aria
 <select id=mode aria-label="Aggregation"><option value="avg">Average</option><option value="min">Minimum</option><option value="max">Maximum</option></select>
 <button id=csv>Export CSV</button></div>
 <canvas id=hist></canvas><small id=tip>Move across the chart to inspect readings</small>
-<div id=summary></div><div class=scroll><table><thead><tr><th>Local time</th><th>SIM · Carrier</th><th>Radio</th><th>Band</th><th>Channel</th><th>Service</th><th>Samples</th><th>Min</th><th>Mean</th><th>Max</th></tr></thead><tbody id=records></tbody></table></div>
-<small>Latest 100 matching rows · CSV includes the full filtered range. Blank readings are unavailable.</small>
+<div id=summary></div><details><summary>Measurement table</summary><div class=scroll><table><thead><tr><th>Local time</th><th>SIM · Carrier</th><th>Radio</th><th>Band</th><th>Channel</th><th>Service</th><th>Samples</th><th>Min</th><th>Mean</th><th>Max</th></tr></thead><tbody id=records></tbody></table></div>
+<small>Latest 100 matching rows · CSV includes the full filtered range. Blank readings are unavailable.</small></details>
 </article>
 <article class=panel id=speed><h3>Phone speed test</h3>
 <div class=controls><select id=route aria-label="Test route"><option value="-2">Phone default · VPN may apply</option><option value="-1">Wi-Fi · direct</option><option value="0">SIM 1 · direct</option><option value="1">SIM 2 · direct</option></select><button id=run class=primary>Run test</button></div>
@@ -45,10 +51,42 @@ canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Aria
 <p id=result role=status></p><div class=scroll><table><thead><tr><th>Time</th><th>Route</th><th>Down Mbps</th><th>Up Mbps</th><th>HTTPS ms</th></tr></thead><tbody id=tests></tbody></table></div></article>
 <article class=panel id=settings><h3>Local storage</h3><div class=controls><label>Keep history for <input id=days type=number min=1 max=365 value=30> days</label><button id=save>Save retention</button><button id=persist>Request persistent storage</button></div>
 <small id=storage></small><p>One-minute summaries in this browser, up to 365 days. The desktop collector buffers 24 hours for catch-up. Reopen this page daily to avoid gaps. Clearing site data removes the browser archive.</p></article>
+<style>
+[hidden]{display:none!important}
+body{max-width:1180px;font-family:system-ui,sans-serif;padding:clamp(20px,5vh,56px) 4vw}
+header{border:0;margin:0;padding:0}h1{font-size:22px;letter-spacing:-.7px}
+nav{margin:24px 0 32px;gap:clamp(12px,3vw,36px);border-bottom:1px solid #253142;overflow:auto;flex-wrap:nowrap}
+nav a,.bottom a{background:none;border:0;color:#99abc1;font:500 14px system-ui;padding:12px 0;white-space:nowrap;border-radius:0}
+nav a{border-bottom:2px solid transparent}
+nav a[aria-current],nav a:focus-visible,.bottom a{color:#70e4d5;border-color:currentColor}
+#cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+#overview,.panel{margin:0;padding:clamp(20px,3vw,36px);background:#101926}
+#overview{align-self:center;min-width:0}
+.heading{margin-bottom:24px}.heading h3{margin:0;font-size:18px;font-weight:500}
+.carrier{background:none;border:0;padding:0;font:inherit;min-width:0}
+.carrier+ .carrier{border-left:1px solid #2a3749;border-radius:0;padding-left:12%}
+.carrier:hover h2{text-decoration:underline;text-underline-offset:5px}
+h2{font-size:clamp(16px,1.6vw,21px);margin-bottom:5px;letter-spacing:-.4px}
+.reading{margin:15px 0 5px}.reading b{font:600 clamp(34px,4vw,48px) system-ui;letter-spacing:-2px}
+#trend{height:clamp(165px,27vh,270px);margin:24px 0 18px}
+.bottom{border-top:1px solid #243141;padding-top:8px}
+.radio{padding:18px 0}.radio section{margin-top:14px}.grid{gap:20px;margin-top:24px}
+.phone{height:486px;width:233px}.glass{margin-top:110px}.clock{font-size:44px}
+#summary{margin:15px 0;font-size:14px}.panel summary{cursor:pointer;color:#b5cedd;padding:14px 0}
+@media(max-width:850px){main{display:flex;flex-direction:column}#overview{width:100%}nav{margin:14px 0 20px}aside{margin:12px 0}}
+@media(max-width:520px){.carrier+ .carrier{padding-left:8%}#cards{gap:6px}.carrier small{font-size:11px}h2{font-size:15px}h2 i{display:none}#status{font-size:11px;padding:7px 10px}h1{font-size:19px}nav{gap:8px;justify-content:space-between;flex-wrap:wrap}nav a{font-size:12px}.bottom>*{font-size:12px}}
+</style>
 <script>
 const el=id=>document.getElementById(id),colors=['#ffcc42','#42d9da'],bars=n=>[1,2,3,4].map(j=>'<i style="height:'+(4+j*4)+'px;opacity:'+(j<=n?1:.2)+'"></i>').join(''),fmt=n=>n??'—'
 let samples=[],last=0,live=false
-el('cards').innerHTML=colors.map((c,i)=>`<article style="--c:${c}"><div class=row><div><h2 id="name${i}"></h2><small id="net${i}"></small></div><div><b id="p${i}"></b> <small>dBm</small></div></div><canvas id="graph${i}"></canvas><section id="metrics${i}"></section><div class=grid id="extra${i}"></div></article>`).join('')
+el('cards').innerHTML=colors.map((c,i)=>`
+<a class="carrier" href="#details" style="--c:${c}">
+<h2 id="name${i}"></h2><small id="net${i}"></small>
+<div class=reading><b id="p${i}"></b> <small>dBm</small></div>
+<small id="quality${i}"></small></a>`).join('')
+el('radios').innerHTML=colors.map((c,i)=>`
+<div class="radio" style="--c:${c}"><h2 id="carrier${i}"></h2>
+<section id="metrics${i}"></section><div class=grid id="extra${i}"></div></div>`).join('')
 function render(d){
 live=!!d
 if(d){samples.push(d);last=d.t}
@@ -73,52 +111,53 @@ el('name'+i).textContent=name+' '
 el('name'+i).insertAdjacentHTML('beforeend',bars(n))
 el('net'+i).textContent='SIM '+(i+1)+' · '+fmt(net)
 el('p'+i).textContent=fmt(p)
+el('carrier'+i).textContent=name+' · SIM '+(i+1)
+el('quality'+i).textContent=q==null?'Quality unavailable':'Signal quality · '+(q>=-10?'Good':q>=-15?'Fair':'Poor')
 el('bars').innerHTML+='<span style="--c:'+colors[i]+'">'+bars(n)+'</span> '
 el('metrics'+i).innerHTML=[['Strength · RSRP',p],['Quality · RSRQ',q],['RSSNR',r]].map(([k,v])=>`<div><small>${k}</small><strong>${fmt(v)} <small>${k.includes('RSRP')?'dBm':'dB'}</small></strong></div>`).join('')
 }
-el('info').innerHTML=[['Battery',fmt(d?.b)+' %'],['Temperature',d?.temp!=null?d.temp/10+' °C':'—'],['Wi-Fi',fmt(d?.wifi)+' dBm']].map(([k,v])=>`<div class=row><span>${k}</span>${v}</div>`).join('')
+el('info').innerHTML=[['Temperature',d?.temp!=null?d.temp/10+' °C':'—'],['Wi-Fi',fmt(d?.wifi)+' dBm']].map(([k,v])=>`<div class=row><span>${k}</span>${v}</div>`).join('')
 }
 function draw(){
-let now=Date.now()/1000
-if(live&&now-last>4)render(null)
-samples=samples.filter(a=>now-a.t<60)
-el('clock').textContent=new Date().toTimeString().slice(0,8)
-el('stamp').textContent=last?'Last sample · '+Math.max(0,now-last).toFixed(1)+' s ago':'Waiting for device'
-colors.forEach((c,i)=>{
-let canvas=el('graph'+i),w=canvas.clientWidth,z=devicePixelRatio,ctx=canvas.getContext('2d')
-if(canvas.width!==Math.round(w*z)||canvas.height!==Math.round(100*z)){canvas.width=Math.round(w*z);canvas.height=Math.round(100*z)}
-ctx.setTransform(z,0,0,z,0,0);ctx.clearRect(0,0,w,100)
-let step=(w-56)/60,x=t=>w-22-(now-t)*step
-ctx.strokeStyle='#253448';ctx.fillStyle='#8899b0';ctx.font='10px Arial'
-let center=-90
-let values=samples.map(a=>a.s[i][2]).filter(v=>v!=null)
-let span=Math.max(20,...values.map(v=>Math.ceil(Math.abs(v-center)/5)*5))
-let y=v=>41+(center-v)*32/span
-for(let v of [center+span,center,center-span]){ctx.fillText(v,0,y(v)+3);ctx.fillRect(33,y(v),0,1);ctx.beginPath();ctx.moveTo(33,y(v));ctx.lineTo(w,y(v));ctx.stroke()}
-for(let t=Math.floor(now/5)*5;t>now-60;t-=5){ctx.beginPath();ctx.moveTo(x(t),5);ctx.lineTo(x(t),78);ctx.stroke()}
-ctx.fillStyle='#849ab4'
-for(let sec of [60,45,30,15,0]){ctx.textAlign=sec===60?'left':sec?'center':'right';ctx.fillText(sec?'-'+sec+'s':'NOW',x(now-sec),97)}
-ctx.textAlign='left'
-ctx.strokeStyle=c;ctx.fillStyle=c;ctx.lineWidth=2;ctx.beginPath()
-let prev=0
-for(let a of samples){let v=a.s[i][2];if(v==null){prev=0;continue}
-ctx[a.t-prev>4?'moveTo':'lineTo'](x(a.t),y(v));prev=a.t}
-ctx.shadowBlur=9;ctx.shadowColor=c;ctx.stroke();ctx.shadowBlur=0;ctx.lineWidth=1
-let grad=ctx.createLinearGradient(0,0,0,80)
-grad.addColorStop(0,c+'65');grad.addColorStop(1,c+'03')
-ctx.fillStyle=grad
-for(let j=1;j<samples.length;j++){
-let a=samples[j-1],b=samples[j],u=a.s[i][2],v=b.s[i][2]
-if(u==null||v==null||b.t-a.t>4)continue
-ctx.beginPath();ctx.moveTo(x(a.t),y(u));ctx.lineTo(x(b.t)+.5,y(v));ctx.lineTo(x(b.t)+.5,79);ctx.lineTo(x(a.t),79);ctx.fill()
-}
-ctx.fillStyle=c
-for(let a of samples){let v=a.s[i][2];if(v==null)continue
-let end=live&&a.t===last,X=x(a.t),Y=y(v)
-ctx.beginPath();ctx.arc(X,Y,end?4:1.9,0,7);ctx.fill()
-if(end){ctx.globalAlpha=.5;ctx.fillRect(X,3,1,76);ctx.globalAlpha=1;let age=Math.min(1,Math.max(0,now-last));ctx.globalAlpha=1-age;ctx.beginPath();ctx.arc(X,Y,5+age*14,0,7);ctx.stroke();ctx.globalAlpha=1}
-}
-})
+ const now=Date.now()/1000
+ if(live&&now-last>4)render(null)
+ samples=samples.filter(a=>now-a.t<60)
+ if(document.querySelector('main').hidden||document.hidden)return
+ el('clock').textContent=new Date().toTimeString().slice(0,5)
+ el('stamp').textContent=last?'Updated '+new Date(last*1000).toLocaleTimeString('en-GB'):'Waiting for phone'
+ const canvas=el('trend'),w=canvas.clientWidth,h=canvas.clientHeight,z=devicePixelRatio,ctx=canvas.getContext('2d')
+ if(canvas.width!==Math.round(w*z)||canvas.height!==Math.round(h*z)){
+   canvas.width=Math.round(w*z);canvas.height=Math.round(h*z)
+ }
+ ctx.setTransform(z,0,0,z,0,0);ctx.clearRect(0,0,w,h)
+ const values=samples.flatMap(a=>a.s.map(sim=>sim[2])).filter(v=>v!=null)
+ const top=Math.ceil(Math.max(-75,...values)/10)*10+5
+ const low=Math.floor(Math.min(-95,...values)/10)*10-5
+ const windowSec=Math.min(60,Math.max(10,Math.ceil((now-(samples[0]?.t??now))/10)*10))
+ const x=t=>w-16-(now-t)*(w-55)/windowSec,y=v=>15+(top-v)*(h-54)/(top-low)
+ ctx.font='12px system-ui';ctx.fillStyle='#8998ac';ctx.lineWidth=1
+ for(let j=0;j<=4;j++){
+   let v=Math.round(low+j*(top-low)/4)
+   ctx.fillText(v,0,y(v)+4);ctx.fillStyle='#223043';ctx.fillRect(38,y(v),w-50,1);ctx.fillStyle='#8998ac'
+ }
+ ctx.fillText(windowSec===60?'1 min ago':windowSec+'s ago',38,h-5);ctx.fillText('Now',w-37,h-5)
+ colors.forEach((c,i)=>{
+   ctx.strokeStyle=ctx.fillStyle=c;ctx.lineWidth=2.6;ctx.lineJoin='round'
+   let prev=0;ctx.beginPath()
+   for(let a of samples){
+     let v=a.s[i][2];if(v==null){prev=0;continue}
+     ctx[a.t-prev>4?'moveTo':'lineTo'](x(a.t),y(v));prev=a.t
+   }
+   ctx.stroke()
+   let v=samples.at(-1)?.s[i][2]
+   if(v==null)return
+   let age=Math.min(1,Math.max(0,now-last))
+   for(let radius of [4,6+age*10]){
+     ctx.globalAlpha=radius===4?1:(1-age)*.35
+     ctx.beginPath();ctx.arc(x(last),y(v),radius,0,Math.PI*2);ctx.fill()
+   }
+   ctx.globalAlpha=1
+ })
 }
 async function tick(){let data=null;try{data=await(await fetch('/live',{signal:AbortSignal.timeout(2000)})).json()}catch{}
 if(data&&data.t!==last)render(data);else if(!data&&live)render(null)
@@ -165,7 +204,7 @@ async function sync(){
  await new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=()=>no(tx.error)})
  }
  await prune();await showTests()
- if(+el('period').value<=1440||!points.length||minute()%5===0)await historyView()
+ if(!el('history').hidden&&(+el('period').value<=1440||!points.length||minute()%5===0))await historyView()
  }catch(e){statusError(e)}finally{syncing=false}
 }
 async function scan(visit){
@@ -275,4 +314,20 @@ let opening=indexedDB.open('radio-history',1)
 opening.onupgradeneeded=()=>['minutes','meta','tests'].forEach(k=>opening.result.createObjectStore(k))
 opening.onsuccess=()=>{db=opening.result;sync();setInterval(sync,30000);window.addEventListener('focus',sync)}
 opening.onerror=()=>statusError(opening.error)
+function navigate(){
+ const links=[...document.querySelectorAll('nav a')]
+ const id=links.find(a=>a.hash===location.hash)?.hash.slice(1)||'cards'
+ for(const link of links){
+   if(link.hash==='#'+id)link.setAttribute('aria-current','page')
+   else link.removeAttribute('aria-current')
+ }
+ document.querySelector('main').hidden=id!=='cards'
+ for(const panel of document.querySelectorAll('.panel'))panel.hidden=panel.id!==id
+ if(id==='history'&&db)historyView().catch(statusError)
+ window.scrollTo(0,0)
+}
+addEventListener('hashchange',navigate)
+addEventListener('load',navigate)
+addEventListener('resize',()=>{if(!el('history').hidden&&points.length)plot(Math.ceil(Math.min(retention*1440,+el('period').value)/520))})
+navigate()
 </script></html>
