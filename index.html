@@ -1,8 +1,32 @@
 <!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/icon-192.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#090e16"><title>ADB Signal Monitor</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1070px;background:#090e16;color:#f6f8ff;font:15px Tahoma,Arial;padding:5vh 4vw}header,section,.row,footer{display:flex;align-items:center;justify-content:space-between}header{border-bottom:1px solid #26303d;padding-bottom:22px;margin-bottom:32px}h1,h2{margin:0;font-size:23px}small,footer{color:#97a9bf;font-size:13px}#status{background:#162431;padding:9px 16px;border-radius:22px;font-size:13px}main{display:grid;grid-template-columns:1fr 36%;gap:4%}article{background:#111a27;border:1px solid #243141;border-radius:22px;padding:23px 26px;margin-bottom:18px}article:last-child{margin:0}b{font:600 36px Arial;letter-spacing:-1px}h2,i{color:var(--c)}i{display:inline-block;width:5px;border-radius:2px;background:currentColor;margin:0 1px}svg{width:100%;height:78px;margin:12px 0;display:block}section{text-align:center;border-top:1px solid #26303d;padding-top:14px}strong{display:block;font:600 18px Arial;margin-top:6px}aside{display:grid;place-items:center;background:radial-gradient(ellipse,#203e54,transparent 71%)}.phone{width:253px;height:535px;border:3px solid #798492;box-shadow:0 0 0 2px #262932,0 20px 50px #0009,inset 0 0 0 6px black;border-radius:20px;text-align:center;padding:17px 22px;background:radial-gradient(ellipse at 120% 30%,transparent 42%,#50d9c999 42.4%,transparent 49%),radial-gradient(ellipse at -25% 80%,#091423 45%,#347686 45.4%,transparent 58%),linear-gradient(145deg,#102337,#215667,#081223 72%);position:relative}.phone:before{content:'';position:absolute;top:14px;left:48%;width:11px;height:11px;border-radius:50%;background:black}.phone:after{content:'';position:absolute;right:-6px;top:99px;background:#88939e;width:3px;height:64px;box-shadow:0 85px #88939e}.clock{font:43px Arial;margin:56px 0 0}.glass{margin-top:100px;background:#08121dd9;padding:16px;border-radius:16px;line-height:2.5;font-size:14px}.glass .row+ .row{border-top:1px solid #ffffff20}footer{margin-top:17px;gap:12px} @media(max-width:735px){main{grid-template-columns:1fr;gap:24px}h1{font-size:18px}article{padding:18px}footer{flex-wrap:wrap}}
+#adbSafety[hidden]{display:none}
+#adbSafety:not([hidden]){display:flex;position:fixed;z-index:50;right:18px;bottom:18px;width:min(370px,calc(100vw - 36px));padding:14px 12px 16px 16px;align-items:flex-start;gap:10px;background:#152135;color:#e3eaf4;border:1px solid #47576d;border-radius:14px;box-shadow:0 10px 36px #0003;overflow:hidden;transition:opacity .2s}
+#adbSafety strong{display:block;font:600 14px/1.4 system-ui;color:#ffd384}
+#adbSafety p{margin:4px 0 0;color:#e3eaf4;font:13px/1.5 system-ui}
+#dismissSafety{background:none;color:#c5d2e3;border:0;padding:0;width:25px;flex:none;border-radius:5px;cursor:pointer;font:21px/25px system-ui}
+#dismissSafety:hover{background:#35455e;color:white}
+#adbSafety::after{content:"";position:absolute;bottom:0;left:0;height:2px;width:100%;background:#efbc67;transform-origin:left;animation:safetyTime 10s linear forwards}
+@keyframes safetyTime{to{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){#adbSafety::after{display:none}}
 </style>
-<header><span id=status>Connecting…</span><h1>Signal Monitor</h1><div id=notice role=status hidden><span id=reason></span> <a href="#connect">Connection help →</a></div></header>
+<dialog id=recovery aria-labelledby=recoverTitle>
+<h3 id=recoverTitle>Phone disconnected</h3>
+<p id=recoverWhy></p><ol id=steps></ol>
+<div class=controls><button class=primary id=retryNow>Try again</button><button id=switchDevice>Use another phone</button></div>
+<div class=row><button id=showGuide>Connection guide</button><button id=dismiss>Close</button></div>
+</dialog>
+<style>
+#model{overflow-wrap:anywhere;line-height:1.3;max-height:3.9em;overflow:hidden}
+#recovery{width:min(450px,92vw);background:#111c2d;border:1px solid #334561;color:#f3f8ff;border-radius:20px;padding:24px;box-shadow:0 20px 70px #0007}
+#recovery::backdrop{background:#040810bb;backdrop-filter:blur(4px)}
+#recovery li{margin:9px 0;line-height:1.45}#recovery li::marker{color:#7be4cf}
+#recovery ol{padding-left:20px;margin:18px 0 22px}
+#recovery .row{margin-top:16px;border-top:1px solid #314159;padding-top:12px}
+#showGuide,#dismiss,#helpAgain{background:none;color:#77dfcf;border:0;padding:5px}
+</style>
+<header><span id=status>Connecting…</span><h1>Signal Monitor</h1><div id=notice role=status hidden><span id=reason></span> <button id=helpAgain hidden>Retry options</button> <a href="#connect">Connection help →</a></div></header>
 <style>
 body{max-width:1240px;padding:22px 4vw}header{margin-bottom:18px;padding-bottom:15px}
 article{padding:16px 20px}main{grid-template-columns:1fr 30%;gap:3%}
@@ -22,6 +46,25 @@ td,th{padding:11px 10px;border-bottom:1px solid #283549}th{color:#96abc4}
 </style>
 <nav aria-label="Monitor">
 <a href="#cards">Overview</a><a href="#details">Details</a><a href="#history">History</a><a href="#speed">Speed test</a><a href="#settings">Settings</a><a href="#connect">Connect</a><a href="#learn">Learn</a></nav>
+<aside id="adbSafety" role="note" aria-labelledby="safetyTitle" hidden>
+<div><strong id="safetyTitle">ADB safety</strong>
+<p>Only trust known computers and AI agents. Prefer local tools. You’re responsible for access you grant. Turn off USB and wireless debugging when done.</p></div>
+<button id="dismissSafety" type="button" aria-label="Dismiss safety reminder">×</button>
+</aside>
+<script>
+(()=>{
+ const notice=document.getElementById('adbSafety')
+ const key='adb-safety-v1'
+ try{notice.hidden=sessionStorage.getItem(key)==='seen';sessionStorage.setItem(key,'seen')}catch{notice.hidden=false}
+ const close=()=>{notice.hidden=true}
+ document.getElementById('dismissSafety').onclick=close
+ if(!notice.hidden){
+   setTimeout(()=>{notice.style.opacity='0'},9800)
+   setTimeout(close,10000)
+ }
+})()
+</script>
+
 <main aria-busy=true><article id=overview>
 <div class="row heading"><h3>Signal strength</h3><small>LTE · RSRP</small></div>
 <div id=cards></div>
@@ -404,7 +447,8 @@ status.textContent=d?'● Connected · LIVE':'○ '+(why==='Checking phone…'?'
 status.style.color=d?'#66ebbc':'#ffb867'
 status.classList.remove('flash')
 if(d){void status.offsetWidth;status.classList.add('flash')}
-el('model').textContent=d?.model||'Android'
+el('model').textContent=d?.name||d?.model||'Android'
+el('model').title=d?.model||''
 el('bat').textContent=fmt(d?.b)
 el('bat').style.setProperty('--charge',(d?.b??0)+'%')
 showSignalIcon(d?.s)
@@ -510,15 +554,69 @@ function draw(){
    ctx.fillStyle=c;ctx.fillText('SIM '+(i+1)+'    '+(v==null?'—':v+' dBm'),bx+12,by+38+i*21)
  })
 }
+const popup=el('recovery')
+let shownIncident='',serverFailures=0,serverIncident='',lastIssue=null
+function showRecovery(issue){
+ const server=issue.server
+ el('recoverTitle').textContent=server?'Local monitor offline':'Couldn’t reconnect'
+ el('recoverWhy').textContent=server?'The local server did not respond after three retries.':'Three attempts failed. '+issue.error
+ const list=server?['Start Monitor.cmd on Windows, Monitor.command on macOS or sh Monitor.sh on Linux.','Leave the terminal open and try again.']:
+ issue.error.startsWith('Multiple')?['Disconnect extra phones or duplicate ADB connections.','Keep only the phone you want to monitor.']:
+ issue.error.startsWith('ADB not')?['Install Android Platform Tools.','Put platform-tools next to monitor.py and restart the monitor.']:
+ ['Unlock the phone and allow debugging if prompted.',
+ ...(issue.transport==='usb'?[]:['Wi-Fi: use the same network and turn on Wireless debugging.']),
+ ...(issue.transport==='wifi'?[]:['USB: reconnect a data cable and enable USB debugging.'])]
+ el('steps').replaceChildren(...list.map(t=>{const li=document.createElement('li');li.textContent=t;return li}))
+ el('switchDevice').hidden=!!server
+ if(!popup.open&&location.hash!=='#connect')popup.showModal()
+}
+function updateRecovery(issue){
+ lastIssue=issue
+ el('helpAgain').hidden=!issue?.failed
+ if(!issue?.failed){
+   popup.close()
+   if(!issue)shownIncident=''
+   if(issue?.incident)el('status').textContent='○ Reconnecting · '+issue.attempt+'/3'
+   return
+ }
+ if(shownIncident!==issue.incident){
+   shownIncident=issue.incident
+   showRecovery(issue)
+ }
+}
+el('helpAgain').onclick=()=>{if(lastIssue)showRecovery(lastIssue)}
+el('dismiss').onclick=()=>popup.close()
+el('showGuide').onclick=()=>{popup.close();location.hash='connect'}
+async function requestRetry(path){
+ if(lastIssue?.server){location.reload();return}
+ try{
+  const res=await fetch(path,{method:'POST',headers:{'X-Probe':'1'},signal:AbortSignal.timeout(4000)})
+  const response=await res.json()
+  if(!response.ok)throw Error(response.error||'Could not start recovery.')
+  popup.close()
+ }catch(e){el('recoverWhy').textContent=e.message}
+}
+el('retryNow').onclick=()=>requestRetry('/retry')
+el('switchDevice').onclick=()=>{
+ if(confirm('Connect only the new phone and approve debugging. Saved history is shared by SIM slot. Continue?'))requestRetry('/switch')
+}
+
 async function tick(){
  try{
   const response=await fetch('/live?status',{signal:AbortSignal.timeout(3000)})
   if(!response.ok)throw Error()
   let d=await response.json()
+  serverFailures=0
   if(!d||d.error)render(null,d?.error||'Phone disconnected. Check ADB.')
   else if(Date.now()/1000-d.t>5)render(null,'No fresh readings. Check the phone connection.')
   else if(!live||d.t!==last)render(d)
- }catch{render(null,'Monitor server unavailable. Start monitor.py on your computer.')}
+  updateRecovery(d?.error?d:null)
+ }catch{
+  if(!serverFailures)serverIncident='server-'+Date.now()
+  serverFailures++
+  render(null,'Monitor server unavailable. Start monitor.py on your computer.')
+  updateRecovery({server:true,attempt:serverFailures-1,failed:serverFailures>=4,incident:serverIncident})
+ }
  busy(document.querySelector('main'),false)
  busy(el('radios'),false)
  setTimeout(tick,900)

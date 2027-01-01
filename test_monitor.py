@@ -64,3 +64,26 @@ class RegistrationTest(unittest.TestCase):
         self.assertEqual(monitor.registration(raw),dict(registered='LTE',nr='true'))
         for other in [raw.replace('HOME','DENIED'),raw.replace('WWAN','WLAN'),raw.replace('PS','CS'),'']:
             self.assertEqual(monitor.registration(other),dict(registered=None,nr=None))
+
+class RetryTest(unittest.TestCase):
+    @patch('monitor.target','test-usb')
+    @patch('monitor.read')
+    @patch.object(monitor.Recovery,'reconnect')
+    def test_three_attempts_then_passive_recovery(self,reconnect,read):
+        recovery=monitor.Recovery()
+        read.side_effect=[OSError() for _ in range(5)]+[{'t':1},OSError()]
+        samples=[recovery.sample([]) for _ in range(7)]
+        self.assertEqual([s['attempt'] for s in samples[:5]],[0,1,2,3,3])
+        self.assertEqual([s['failed'] for s in samples[:5]],[False,False,False,True,True])
+        self.assertEqual(reconnect.call_count,3)
+        self.assertNotEqual(samples[4]['incident'],samples[-1]['incident'])
+        self.assertEqual(samples[-1]['attempt'],0)
+
+    @patch('monitor.target','demo._adb-tls-connect._tcp')
+    @patch('monitor.adb')
+    def test_only_remembered_wifi(self,adb):
+        recovery=monitor.Recovery()
+        recovery.alias='demo'
+        adb.side_effect=['List of devices attached','other _adb-tls-connect._tcp 192.0.2.1:1234\ndemo _adb-tls-connect._tcp 192.0.2.2:5678','connected to 192.0.2.2:5678']
+        recovery.reconnect()
+        adb.assert_called_with('connect','192.0.2.2:5678',timeout=5)

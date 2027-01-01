@@ -26,6 +26,7 @@ lock = threading.Lock()
 QUERY = """getprop gsm.sim.operator.numeric
 getprop gsm.network.type
 getprop ro.product.model
+echo "DeviceName=$(settings get global device_name 2>/dev/null | head -1)"
 dumpsys telephony.registry | grep -E '^  Phone Id=|^    m(SignalStrength|ServiceState)=' | head -6
 dumpsys battery | grep -E '^  (level|temperature|status):'
 head -1 /proc/stat
@@ -35,9 +36,120 @@ wm size
 cmd wifi status | grep WifiInfo | grep -oE 'RSSI: -?[0-9]+'
 """
 
+# Transport identifiers stay in memory and never enter the radio archive.
+retry_requested = threading.Event()
+choose_device = threading.Event()
+target = None
+FAILURES = (OSError, ValueError, subprocess.SubprocessError)
+
+def adb(*args, timeout=4):
+    return subprocess.check_output([ADB, *args], text=True, encoding="utf-8",
+                                   errors="replace", stderr=subprocess.PIPE,
+                                   timeout=timeout).strip()
+
 def shell(command, timeout=7):
-    return subprocess.check_output([ADB, "shell", command], text=True,
-                                   stderr=subprocess.PIPE, timeout=timeout).strip()
+    selected = target
+    return adb(*(["-s", selected] if selected else []), "shell", command, timeout=timeout)
+
+class Recovery:
+    delays = (1, 2, 4)
+
+    def __init__(self):
+        self.attempt = 0
+        self.incident = None
+        self.alias = None
+        self.endpoint = None
+
+    def remember(self):
+        global target
+        if target:
+            return
+        try:
+            serial = adb("get-serialno")
+            if not serial or serial == "unknown":
+                return
+            target = serial
+            if "._adb-tls-connect._tcp" in serial:
+                self.alias = serial.split("._adb-tls-connect._tcp")[0]
+            elif re.fullmatch(r"[\w.\-\[\]:]+:\d+",serial):
+                self.endpoint = serial
+            if self.alias or self.endpoint:
+                self.discover()
+        except FAILURES:
+            pass
+
+    def discover(self):
+        for line in adb("mdns","services").splitlines():
+            parts = line.split()
+            if len(parts)!=3 or parts[1].rstrip(".")!="_adb-tls-connect._tcp":
+                continue
+            name, _, address = parts
+            if name==self.alias or (not self.alias and address==self.endpoint):
+                self.alias, self.endpoint = name, address
+                break
+
+    def reconnect(self):
+        global target
+        if not target:
+            adb("start-server")
+            return
+        devices = dict(row.split()[:2] for row in adb("devices").splitlines()[1:] if len(row.split())>=2)
+        if devices.get(target) in ("device","unauthorized"):
+            return
+        if self.alias or self.endpoint:
+            try:
+                self.discover()
+            except FAILURES:
+                pass
+            alias = self.alias+"._adb-tls-connect._tcp" if self.alias else None
+            for serial in (alias,self.endpoint):
+                if serial and devices.get(serial)=="device":
+                    target=serial
+                    return
+            if self.endpoint:
+                response=adb("connect",self.endpoint,timeout=5)
+                if response.startswith(("connected to ","already connected to ")):
+                    target=self.endpoint
+                return
+        if devices.get(target)=="offline":
+            adb("-s",target,"reconnect")
+        # For an unplugged USB cable, the next targeted shell read checks reattachment.
+
+    def sample(self, previous):
+        global state, target
+        if retry_requested.is_set():
+            retry_requested.clear()
+            if choose_device.is_set():
+                choose_device.clear()
+                target=None
+                self.alias=self.endpoint=None
+                previous.clear()
+            self.attempt=0
+            self.incident=None
+        if self.incident and self.attempt < 3:
+            self.attempt+=1
+            state=dict(state,attempt=self.attempt,failed=False)
+            try:
+                self.reconnect()
+            except FAILURES:
+                pass
+        try:
+            self.remember()
+            data=read(previous)
+            self.attempt=0
+            self.incident=None
+            return data
+        except FAILURES as exc:
+            previous.clear()
+            if not self.incident:
+                self.incident=uuid.uuid4().hex
+            return dict(error=diagnose(exc),incident=self.incident,attempt=self.attempt,
+                        failed=self.attempt==3,transport="wifi" if self.alias or self.endpoint else "usb" if target else "unknown")
+
+    def delay(self):
+        if not self.incident:
+            return .7
+        return self.delays[self.attempt] if self.attempt<3 else 4
 
 def field(body, pattern, default=None):
     match = re.search(pattern, body)
@@ -109,7 +221,10 @@ def read(previous=None):
                      field(raw,"isUsingCarrierAggregation=(true|false)"),
                      field(raw,"mIsDataRoamingFromRegistration=(true|false)"),
                      number(sig,"ssRsrp = ?"),number(sig,"ssRsrq = ?"),number(sig,"ssSinr = ?")])
-    return dict(networks=networks,device=device_stats(body, previous), t=time.time(), model=model, s=sims, b=number(body,"level: "),
+    name=field(body,r"(?m)^DeviceName=([^\r\n]*)","").strip()
+    if name.lower() in ("","null","unknown","undefined") or "exception" in name.lower():
+        name=model
+    return dict(name=name[:100],networks=networks,device=device_stats(body, previous), t=time.time(), model=model, s=sims, b=number(body,"level: "),
                 temp=number(body,"temperature: ",-500,1000), wifi=number(body,"RSSI: "))
 
 def aggregate(rows, sample):
@@ -161,6 +276,7 @@ def clear_buffer():
 def poll():
     global state
     previous = []
+    recovery = Recovery()
     rows = {}
     with sqlite3.connect(DB) as db:
         for k,data in db.execute("SELECT k,data FROM radio WHERE m=?", (int(time.time()//60),)):
@@ -168,12 +284,9 @@ def poll():
         epoch = cleared
         saved = 0
         while True:
-            try:
-                state = read(previous)
+            state = recovery.sample(previous)
+            if "error" not in state:
                 aggregate(rows,state)
-            except (OSError,ValueError,subprocess.SubprocessError) as exc:
-                previous.clear()
-                state = {"error":diagnose(exc)}
             with buffer_lock:
                 if epoch != cleared:
                     rows.clear()
@@ -188,7 +301,7 @@ def poll():
                                        (k,r["m"],now,json.dumps(r)))
                     rows = {k:r for k,r in rows.items() if r["m"]==int(now//60)}
                     saved = now
-            time.sleep(.7)
+            retry_requested.wait(recovery.delay())
 
 def speed(slot):
     pkg="local.signalmonitor.probe"
@@ -255,6 +368,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.valid() or self.headers.get("Origin")!="http://"+self.headers["Host"] or self.headers.get("X-Probe")!="1":
             return self.send_error(403)
+        if self.path in ("/retry","/switch"):
+            if self.path=="/switch":
+                if not state.get("failed") or lock.locked():
+                    return self.reply({"error":"Wait until the current operation finishes."})
+                choose_device.set()
+            retry_requested.set()
+            return self.reply({"ok":True})
         if self.path=="/clear" and self.headers.get("X-Confirm")=="delete-history":
             if not lock.acquire(False):
                 return self.reply({"error":"Wait for the speed test to finish."})
