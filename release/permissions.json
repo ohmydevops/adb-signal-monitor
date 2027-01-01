@@ -1,0 +1,9 @@
+{
+  "${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION": "AndroidX uses this app-specific permission for non-exported broadcast receivers.",
+  "android.permission.READ_PHONE_STATE": "Read signal and carrier per active SIM.",
+  "android.permission.INTERNET": "Run a user-requested speed test.",
+  "android.permission.ACCESS_NETWORK_STATE": "Identify the network used for a speed test.",
+  "android.permission.FOREGROUND_SERVICE": "Optional continuous signal logging.",
+  "android.permission.FOREGROUND_SERVICE_SPECIAL_USE": "User-started signal monitoring with a stop action.",
+  "android.permission.POST_NOTIFICATIONS": "Show the recording indicator and Stop action."
+}

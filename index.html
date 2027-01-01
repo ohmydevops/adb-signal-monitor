@@ -1,0 +1,909 @@
+<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/icon-192.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#090e16"><title>ADB Signal Monitor</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1070px;background:#090e16;color:#f6f8ff;font:15px Tahoma,Arial;padding:5vh 4vw}header,section,.row,footer{display:flex;align-items:center;justify-content:space-between}header{border-bottom:1px solid #26303d;padding-bottom:22px;margin-bottom:32px}h1,h2{margin:0;font-size:23px}small,footer{color:#97a9bf;font-size:13px}#status{background:#162431;padding:9px 16px;border-radius:22px;font-size:13px}main{display:grid;grid-template-columns:1fr 36%;gap:4%}article{background:#111a27;border:1px solid #243141;border-radius:22px;padding:23px 26px;margin-bottom:18px}article:last-child{margin:0}b{font:600 36px Arial;letter-spacing:-1px}h2,i{color:var(--c)}i{display:inline-block;width:5px;border-radius:2px;background:currentColor;margin:0 1px}svg{width:100%;height:78px;margin:12px 0;display:block}section{text-align:center;border-top:1px solid #26303d;padding-top:14px}strong{display:block;font:600 18px Arial;margin-top:6px}aside{display:grid;place-items:center;background:radial-gradient(ellipse,#203e54,transparent 71%)}.phone{width:253px;height:535px;border:3px solid #798492;box-shadow:0 0 0 2px #262932,0 20px 50px #0009,inset 0 0 0 6px black;border-radius:20px;text-align:center;padding:17px 22px;background:radial-gradient(ellipse at 120% 30%,transparent 42%,#50d9c999 42.4%,transparent 49%),radial-gradient(ellipse at -25% 80%,#091423 45%,#347686 45.4%,transparent 58%),linear-gradient(145deg,#102337,#215667,#081223 72%);position:relative}.phone:before{content:'';position:absolute;top:14px;left:48%;width:11px;height:11px;border-radius:50%;background:black}.phone:after{content:'';position:absolute;right:-6px;top:99px;background:#88939e;width:3px;height:64px;box-shadow:0 85px #88939e}.clock{font:43px Arial;margin:56px 0 0}.glass{margin-top:100px;background:#08121dd9;padding:16px;border-radius:16px;line-height:2.5;font-size:14px}.glass .row+ .row{border-top:1px solid #ffffff20}footer{margin-top:17px;gap:12px} @media(max-width:735px){main{grid-template-columns:1fr;gap:24px}h1{font-size:18px}article{padding:18px}footer{flex-wrap:wrap}}
+#adbSafety[hidden]{display:none}
+#adbSafety:not([hidden]){display:flex;position:fixed;z-index:50;right:18px;bottom:18px;width:min(370px,calc(100vw - 36px));padding:14px 12px 16px 16px;align-items:flex-start;gap:10px;background:#152135;color:#e3eaf4;border:1px solid #47576d;border-radius:14px;box-shadow:0 10px 36px #0003;overflow:hidden;transition:opacity .2s}
+#adbSafety strong{display:block;font:600 14px/1.4 system-ui;color:#ffd384}
+#adbSafety p{margin:4px 0 0;color:#e3eaf4;font:13px/1.5 system-ui}
+#dismissSafety{background:none;color:#c5d2e3;border:0;padding:0;width:25px;flex:none;border-radius:5px;cursor:pointer;font:21px/25px system-ui}
+#dismissSafety:hover{background:#35455e;color:white}
+#adbSafety::after{content:"";position:absolute;bottom:0;left:0;height:2px;width:100%;background:#efbc67;transform-origin:left;animation:safetyTime 10s linear forwards}
+@keyframes safetyTime{to{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){#adbSafety::after{display:none}}
+</style>
+<dialog id=recovery aria-labelledby=recoverTitle>
+<h3 id=recoverTitle>Phone disconnected</h3>
+<p id=recoverWhy></p><ol id=steps></ol>
+<div class=controls><button class=primary id=retryNow>Try again</button><button id=switchDevice>Use another phone</button></div>
+<div class=row><button id=showGuide>Connection guide</button><button id=dismiss>Close</button></div>
+</dialog>
+<style>
+#model{overflow-wrap:anywhere;line-height:1.3;max-height:3.9em;overflow:hidden}
+#recovery{width:min(450px,92vw);background:#111c2d;border:1px solid #334561;color:#f3f8ff;border-radius:20px;padding:24px;box-shadow:0 20px 70px #0007}
+#recovery::backdrop{background:#040810bb;backdrop-filter:blur(4px)}
+#recovery li{margin:9px 0;line-height:1.45}#recovery li::marker{color:#7be4cf}
+#recovery ol{padding-left:20px;margin:18px 0 22px}
+#recovery .row{margin-top:16px;border-top:1px solid #314159;padding-top:12px}
+#showGuide,#dismiss,#helpAgain{background:none;color:#77dfcf;border:0;padding:5px}
+</style>
+<header><span id=status>Connecting…</span><h1>Signal Monitor</h1><div id=notice role=status hidden><span id=reason></span> <button id=helpAgain hidden>Retry options</button> <a href="#connect">Connection help →</a></div></header>
+<style>
+body{max-width:1240px;padding:22px 4vw}header{margin-bottom:18px;padding-bottom:15px}
+article{padding:16px 20px}main{grid-template-columns:1fr 30%;gap:3%}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+a,button,select,input{border:1px solid #334356;border-radius:10px;background:#172332;color:#deebfb;padding:10px 14px;font:14px Arial;text-decoration:none}
+button,a,select{cursor:pointer}button:hover,a:hover{border-color:#42d9da}button:disabled{opacity:.5}
+input{width:85px}.primary{color:#081820;background:#65e1ca;font-weight:bold}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:14px}
+.grid div{font-size:14px}.grid small{display:block;margin-bottom:4px}
+.panel{margin:24px 0;padding:23px;scroll-margin:15px}h3{font-size:20px;margin:0 0 15px}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+p{color:#adc0d6;line-height:1.55}#hist{height:225px}#summary{line-height:1.7}
+table{width:100%;text-align:left;border-collapse:collapse;font-size:13px;white-space:nowrap}
+td,th{padding:11px 10px;border-bottom:1px solid #283549}th{color:#96abc4}
+.scroll{overflow:auto;max-height:320px}#tip{min-height:22px}#storage{display:block;margin-top:12px}
+@media(max-width:850px){main{grid-template-columns:1fr;gap:20px}.grid{grid-template-columns:repeat(2,1fr)}.panel{padding:15px}}
+</style>
+<nav aria-label="Monitor">
+<a href="#cards">Overview</a><a href="#details">Details</a><a href="#history">History</a><a href="#speed">Speed test</a><a href="#settings">Settings</a><a href="#connect">Connect</a><a href="#learn">Learn</a></nav>
+<aside id="adbSafety" role="note" aria-labelledby="safetyTitle" hidden>
+<div><strong id="safetyTitle">ADB safety</strong>
+<p>Only trust known computers and AI agents. Prefer local tools. You’re responsible for access you grant. Turn off USB and wireless debugging when done.</p></div>
+<button id="dismissSafety" type="button" aria-label="Dismiss safety reminder">×</button>
+</aside>
+<script>
+(()=>{
+ const notice=document.getElementById('adbSafety')
+ const key='adb-safety-v1'
+ try{notice.hidden=sessionStorage.getItem(key)==='seen';sessionStorage.setItem(key,'seen')}catch{notice.hidden=false}
+ const close=()=>{notice.hidden=true}
+ document.getElementById('dismissSafety').onclick=close
+ if(!notice.hidden){
+   setTimeout(()=>{notice.style.opacity='0'},9800)
+   setTimeout(close,10000)
+ }
+})()
+</script>
+
+<main aria-busy=true><article id=overview>
+<div class="row heading"><h3>Signal strength</h3><small>LTE · RSRP</small></div>
+<div id=cards></div>
+<canvas id=trend aria-label="Live LTE signal strength in dBm for both SIMs"></canvas>
+<div class="row bottom"><small id=stamp></small><a href="#history">View history →</a></div>
+</article><aside><div class=phone><div class="phone-status"><span id=bars></span><span id=bat></span></div><div class=clock id=clock></div><span id=model>Android</span><span id=screen></span><div class=glass id=info></div></div></aside></main>
+<article class=panel id=details><h3>Radio details</h3><table id=radios aria-busy=true><thead><tr><th>Measurement</th><th id=carrier0 style="color:#ffcc42"></th><th id=carrier1 style="color:#42d9da"></th></tr></thead><tbody id=radioData></tbody></table><p>Unknown means unverified. A 5G indication from the serving LTE cell does not guarantee access. Higher RSRP, RSRQ and RSSNR are better. A dash means the phone did not report a value.</p>
+<details><summary>How quality is rated</summary><p>Overview uses LTE RSRQ as a guide. Good is −10 dB or higher, fair is −15 to below −10, and poor is below −15. These labels do not predict internet speed.</p></details></article>
+<style>
+canvas{width:100%;height:100px;display:block;margin:10px 0}body{font-family:Arial,sans-serif}#status,.clock,#stamp{font-variant-numeric:tabular-nums}header{flex-direction:row-reverse}h2{font-size:21px}.flash{animation:beat .65s ease-out}@keyframes beat{from{box-shadow:0 0 0 1px #66ebbc,0 0 18px #66ebbc55}to{box-shadow:0 0 0 8px transparent}}.glass{margin-top:89px}article{padding:18px 22px}
+</style>
+<article class=panel id=history>
+<h3>Signal history</h3>
+<div class=controls>
+<select id=period aria-label="Time range"><option value=60>Last hour</option><option value=1440>24 hours</option><option value=10080>7 days</option><option value=43200>30 days</option><option value=525600>Full archive</option></select>
+<select id=metric aria-label="Metric"></select>
+<select id=slot aria-label="SIM"><option value="">Both SIMs</option><option value="0">SIM 1</option><option value="1">SIM 2</option></select>
+<select id=band aria-label="Band"><option value="">All bands</option></select>
+<select id=mode aria-label="Aggregation"><option value="avg">Average</option><option value="min">Minimum</option><option value="max">Maximum</option></select>
+<button id=csv>Export CSV</button></div>
+<canvas id=hist aria-busy=true></canvas><small id=tip>Move across the chart to inspect readings</small>
+<div id=summary></div><details><summary>Measurement table</summary><div class=scroll><table><thead><tr><th>Local time</th><th>SIM · Carrier</th><th>Radio</th><th>Band</th><th>Channel</th><th>Service</th><th>Samples</th><th>Min</th><th>Mean</th><th>Max</th></tr></thead><tbody id=records></tbody></table></div>
+<small>Latest 100 matching rows · CSV includes the full filtered range. Blank readings are unavailable.</small></details>
+</article>
+<article class=panel id=speed>
+<h3>Internet speed</h3>
+<p>Runs on your phone · About 5 MB per test</p>
+<label for=route>Test connection</label>
+<div class=controls><select id=route><option value="-2">Phone default</option><option value="-1">Wi-Fi only</option><option value="0">SIM 1</option><option value="1">SIM 2</option></select><button id=run class=primary disabled>Start test</button></div>
+<p id=routeHint></p>
+<div id=speedLoad hidden aria-label="Testing connection"><span></span><span></span><span></span></div><div id=reading hidden></div><p id=result role=status></p>
+<details><summary>How the test works</summary><p>Cloudflare receives a 4 MB download request and a 1 MB upload from the phone. Speeds include connection overhead. HTTPS time measures the first request, including setup. It is not a ping. Short tests may vary.</p></details>
+<details><summary>Previous results</summary><div class=scroll><table><thead><tr><th>Time</th><th>Route</th><th>Down Mbps</th><th>Up Mbps</th><th>HTTPS ms</th></tr></thead><tbody id=tests></tbody></table></div></details></article>
+<article class=panel id=settings>
+<div class=row><h3>History &amp; storage</h3><small id=current></small></div>
+<div class=usage aria-busy=true><div>Browser archive<strong id=browserSize>—</strong></div><div>Local buffer<strong id=localSize>—</strong></div><div>History<strong id=minutes>—</strong></div></div>
+<div class="row manage"><label for=keep>Keep history for</label><div class=controls><select id=keep><option value=7>7 days</option><option value=30>30 days (default)</option><option value=90>90 days</option><option value=365>365 days</option><option value="">Custom</option></select>
+<label id=custom hidden><input id=days aria-label="Custom days" type=number min=1 max=365 required value=30> days</label>
+<button id=save class=primary disabled>Save</button></div>
+</div>
+<small id=feedback role=status>Older records are deleted automatically.</small>
+<div class="row manage"><button id=exportAll class=primary>Export all · JSON</button><button id=wipe>Clear all history</button></div>
+<small id=actionMsg role=status>Includes signal history and speed tests.</small>
+<details><summary>Storage details</summary><small id=storage></small>
+<p>Browser size estimates IndexedDB usage for this site. The local file buffers 24 hours. Open the dashboard daily. Clearing history affects this browser and the local buffer, not other browser profiles or exported files.</p>
+<button id=persist>Protect browser storage</button><p id=savedMsg></p></details>
+<details id=desktop><summary>Desktop app</summary>
+<button class=primary hidden id=install>Install Signal Monitor</button>
+<p id=installHelp>Choose Install in Chrome or Edge when available. Keep the local monitor running.</p></details></article>
+<style>
+#settings{max-width:660px;padding:24px}
+#settings h3{margin:0}#settings .manage{flex-wrap:wrap;gap:8px;margin-top:18px}
+#settings .controls{margin:0}#settings button,#settings select{font:14px system-ui;padding:9px 13px;min-width:0}
+#settings details{margin-top:12px}#settings summary{padding:10px 0}#settings small{display:block;margin-top:6px}
+#settings #wipe{color:#ffa7a7;background:transparent;border-color:#75404b}
+.usage{display:flex;gap:15px;flex-wrap:wrap;background:#0b131f;padding:16px;border-radius:12px;margin-top:18px}
+.usage div{flex:auto;font-size:12px;color:#aebed0}.usage strong{color:#eef6ff;font:600 17px system-ui}
+</style>
+<article class=panel id=learn hidden>
+<small class=eyebrow>FIELD GUIDE &nbsp; / &nbsp; MOBILE DATA</small>
+<a href="https://ohmydevops.github.io/adb-signal-monitor/learn.html" target="_blank" rel="noopener">Illustrated guide and technical references ↗</a>
+<h2>How does a page reach your phone?</h2>
+<p>Follow a request over 4G LTE. Choose a stop to see what happens there.</p>
+<div class=journey>
+<svg viewBox="0 0 800 178" role="img" aria-label="Your phone communicates by radio with a cell site. The site connects to the operator’s core and onward to an internet server.">
+<defs>
+<linearGradient id=sky x2="0" y2="1"><stop stop-color="#12233a"/><stop offset="1" stop-color="#102d39"/></linearGradient>
+<linearGradient id=phoneGlass x2=".8" y2="1"><stop stop-color="#63e4cf"/><stop offset="1" stop-color="#21517b"/></linearGradient>
+<pattern id=windows width="14" height="16" patternUnits="userSpaceOnUse"><rect width="5" height="7" fill="#6b9daf" opacity=".23"/></pattern>
+</defs>
+<rect width="800" height="178" fill="url(#sky)"/>
+<circle cx="400" cy="150" r="94" fill="#286378" opacity=".17"/>
+<path fill="#0d1b30" d="M0 122h42v-19h37v37h58v-43h34v21h22V87h36v47h125v-17h39v-19h39v26h32v15h148V94h42v31h95v-18h51v71H0Z"/>
+<path fill="url(#windows)" d="M138 98h33v69h-33zM193 88h36v79h-36zM392 99h39v68h-39zM612 94h42v73h-42z"/>
+<g stroke="#61ddce" stroke-width="2.6" fill="none" stroke-linecap="round">
+<path d="M132 72L298 44V153H500V80H665" opacity=".23"/>
+<path class=packets d="M132 72L298 44V153H500V80H665" stroke-dasharray="6 58"/>
+<path d="M132 82L308 54V163H510V90H665" opacity=".18"/>
+<path class="packets back" d="M132 82L308 54V163H510V90H665" stroke="#ffc34d" stroke-dasharray="6 58"/>
+</g>
+<g stroke="#dbeafa" stroke-width="3" fill="#0a1322">
+<rect x="69" y="30" width="62" height="116" rx="11"/>
+<rect x="75" y="36" width="50" height="104" rx="7" fill="url(#phoneGlass)" stroke="none"/>
+<path d="M89 91h22m-22 9h13m-13-18h22M92 133h16" stroke-linecap="round"/>
+<circle cx="100" cy="42" r="2" stroke="none"/>
+<path d="M275 145l23-92 23 92m-42-18 32-22-20-19 12-14m14 55-32-22 20-19-12-14M267 146h63" fill="none"/>
+<circle cx="298" cy="44" r="7" fill="#5bedd1"/>
+<path stroke="#68e6d1" d="M282 28q-16 16 0 32m32-32q16 16 0 32m-42-42q-26 26 0 52m52-52q26 26 0 52" fill="none"/>
+<rect x="461" y="45" width="78" height="82" rx="14" fill="#193b50"/>
+<path d="M477 86h46m-12-11 12 11-12 11m-22-22-12 11 12 11" fill="none" stroke="#74ead8"/>
+<g fill="#253953"><rect x="664" y="38" width="74" height="27" rx="6"/><rect x="664" y="70" width="74" height="27" rx="6"/><rect x="664" y="102" width="74" height="27" rx="6"/></g>
+<path d="M678 52h20m-20 32h20m-20 32h20"/>
+<path stroke="#ffd068" stroke-width="6" stroke-linecap="round" d="M723 52h1m-1 32h1m-1 32h1"/>
+</g></svg>
+<div id=stops><button aria-pressed=true>Phone</button><button>Cell site</button><button>Operator</button><button>Server</button></div>
+<p id=stage aria-live=polite></p>
+</div>
+<h3>Why full bars can still feel slow</h3>
+<p>Bars show radio reception. Interference, a busy cell, a VPN or a slow server can all delay your download.</p>
+<div class=example><div class=row><label for=exampleQ>Try a different signal quality</label><small>Example only</small></div>
+<div class=demoScale><b id=exampleValue></b><span id=exampleGrade></span></div>
+<input id=exampleQ type=range min=-20 max=-3 value=-13 step=1 aria-label="Example LTE RSRQ in dB">
+<div class=row><small>−20 · Poor</small><small>−15 · Fair</small><small>−10 · Good</small><small>−3</small></div>
+<p id=exampleText></p></div>
+<h3>Read your dashboard</h3>
+<p>Use these LTE ranges as a guide. Higher RSRP, RSRQ and RSSNR are generally better. RSSI can also rise with interference.</p>
+<div id=terms></div>
+<p class=refs>Further reading · <a href="https://developer.android.com/reference/android/telephony/CellSignalStrengthLte">Android LTE measurements</a> · <a href="https://wiki.teltonika-networks.com/view/Mobile_Signal_Strength_Recommendations">Signal quality guide</a></p>
+</article>
+<style>
+#learn{max-width:900px;margin:auto}
+#learn h2{color:#f4f8ff;font-size:clamp(23px,3vw,32px);line-height:1.2;margin-top:10px}
+#learn h3{margin:30px 0 8px}
+#learn p{margin:8px 0 18px;line-height:1.65;color:#bdcce0}
+.eyebrow{color:#76e6d1;letter-spacing:1.5px;font-size:11px}
+.journey,.example{background:#0c1523;border:1px solid #2b3d54;border-radius:16px;overflow:hidden}
+.journey svg{height:auto;margin:0}
+.packets{animation:flow 2.6s linear infinite}.packets.back{animation-direction:reverse}
+@keyframes flow{to{stroke-dashoffset:-128}}
+#stops{display:grid;grid-template-columns:repeat(4,1fr)}
+#stops button{background:none;color:#bacbe3;border:0;border-radius:0;border-bottom:2px solid #24364b;font-size:14px;padding:13px 0}
+#stops [aria-pressed=true]{color:#75ead0;background:#133338;border-color:#75ead0}
+#learn #stage{padding:15px 20px;margin:0;min-height:84px}
+.example{padding:18px 21px}.example label{color:#edf3ff}.demoScale{display:flex;gap:16px;align-items:center;margin:12px 0}
+.demoScale b{font-size:27px}.example input{width:100%;padding:0;margin:0;cursor:pointer;accent-color:#d8e8ff;background:linear-gradient(90deg,#fc948b 29.41%,#ffcd65 29.41% 58.82%,#64ddc0 58.82%);appearance:none;height:7px;border:0}
+#learn #exampleText{margin-bottom:0;font-size:14px}
+#terms summary{color:#e4edf8;font-weight:550;font-size:16px}
+#terms dl{margin:0}#terms dt{color:#77e3cd;font-weight:550}#terms dd{margin:3px 0 15px;color:#bacedf;line-height:1.6}
+.refs,.refs a{font-size:13px}.refs a{color:#78e3cf;padding:0;background:none;border:none;text-decoration:underline}
+@media(max-width:550px){#stops button{font-size:12px}.example .row{flex-wrap:wrap;gap:5px}.example small{font-size:11px}#learn #stage,.example{padding:13px}}
+[aria-busy=true] :is(.carrier h2,.carrier small,.reading,#trend,#info,#model,#bars,#bat,#screen,#clock,#stamp),#radios[aria-busy=true] td,#radios[aria-busy=true] th[id],.usage[aria-busy=true] strong,#speedLoad span,#hist[aria-busy=true]{
+background:linear-gradient(105deg,#203049 30%,#354865 50%,#203049 70%) 0 0/240% 100%;animation:shine 1.5s linear infinite;color:transparent!important;border-radius:8px;pointer-events:none}
+[aria-busy=true] :is(.reading,#info,#bars,.carrier h2) *{visibility:hidden}
+[aria-busy=true] .carrier small{display:inline-block;min-width:60%}
+#speedLoad:not([hidden]){display:flex;gap:12px;margin:18px 0}
+#speedLoad span{height:52px;flex:1}
+@keyframes shine{to{background-position:-240% 0}}
+@media(prefers-reduced-motion:reduce){.packets,[aria-busy=true] *,#speedLoad span,#hist[aria-busy=true]{animation:none!important}}
+</style>
+
+<article class=panel id=connect>
+<h3>Connect your Android phone</h3>
+<p>Install <a href="https://developer.android.com/tools/releases/platform-tools" target="_blank" rel=noopener>Android Platform Tools</a> on your computer. Run the commands below in a terminal where adb is available.</p>
+<p>On the phone, open Settings → About phone. Tap Build number seven times. On Samsung, look under Software information.</p>
+<div class=controls><button id=wifiTab class=primary>Wi-Fi</button><button id=usbTab>USB cable</button></div>
+<ol id=wifiSteps>
+<li>Use the same trusted Wi-Fi network on both devices. Android 11 or newer is required.</li>
+<li>Open Developer options → Wireless debugging → Pair device with pairing code.</li>
+<li>Replace the placeholders with the address and pairing port shown on the phone. Enter the code only when prompted.<code>adb pair IP:PAIR_PORT</code></li>
+<li>Return to Wireless debugging. Use the port on that main screen if ADB did not connect automatically.<code>adb connect IP:DEBUG_PORT</code></li>
+</ol>
+<ol id=usbSteps hidden>
+<li>In Developer options, turn on USB debugging.</li>
+<li>Connect a data cable, unlock the phone and allow debugging for this computer. If needed, choose File transfer.</li>
+<li>If the phone is missing, try another cable or USB port. On Windows, check the manufacturer's USB driver.</li>
+</ol>
+<h4>Check the connection</h4><code>adb devices</code>
+<p>Look for one entry marked “device”. For “unauthorized”, unlock the phone and approve the prompt. For “offline”, reconnect. If listed twice, disconnect one route. The top badge turns green when readings arrive.</p>
+</article>
+<style>
+html{scroll-padding-top:220px}header{position:sticky;top:0;z-index:5;background:#090e16;padding:13px 0;flex-wrap:wrap}
+#notice{flex-basis:100%;color:#ffbf83;margin-top:8px;font-size:14px}
+#notice a,#connect a{padding:0;background:none;border:0;color:#64dfce;text-decoration:underline}
+.panel{width:100%;min-width:0}
+.panel label,.panel select,.panel button{font:inherit}
+.panel label{color:#cbdaeb;font-size:14px}
+.panel .controls{margin:10px 0}
+.panel details{border-top:1px solid #2b384a;margin-top:14px}
+.panel summary{font-size:14px}
+.panel select{max-width:100%}
+#settings select,#speed select{min-width:200px}
+#connect li{padding:7px 0;line-height:1.6;color:#c8d5e6}
+code{display:block;padding:10px 14px;margin-top:8px;border-radius:8px;background:#080e16;color:#7ce3cf;user-select:all}
+#radios{table-layout:fixed;font-size:15px;font-variant-numeric:tabular-nums;white-space:normal}
+#radios th,#radios td{padding:11px 6px;text-align:right;overflow-wrap:anywhere}
+#radios th:first-child{width:44%;text-align:left;font-weight:400}
+#radios th small{margin-left:7px}
+#radios .group th{padding-top:21px;color:#74dacc;font-size:12px;letter-spacing:1px;text-transform:uppercase}
+#radios thead th{position:sticky;top:60px;background:#101926;z-index:2}
+#reading:not([hidden]){display:flex;gap:20px;flex-wrap:wrap;padding:16px 0}
+#reading strong{font-size:24px}
+@media(max-width:600px){#radios{font-size:13px}#radios th small{display:block;margin:0;font-size:11px}#radios thead th{position:static}#status{font-size:10px}header h1{font-size:16px}#settings select,#speed select{min-width:0}}
+</style>
+<style>
+[hidden]{display:none!important}
+body{max-width:1220px;font-family:system-ui,sans-serif;padding:clamp(20px,4vh,44px) clamp(14px,4vw,40px)}
+header{border:0;margin:0;padding:0}h1{font-size:22px;letter-spacing:-.7px}
+nav{margin:24px 0 32px;gap:clamp(12px,3vw,36px);border-bottom:1px solid #253142;overflow:auto;flex-wrap:nowrap}
+nav a,.bottom a{background:none;border:0;color:#99abc1;font:500 14px system-ui;padding:12px 0;white-space:nowrap;border-radius:0}
+nav a{border-bottom:2px solid transparent}
+nav a[aria-current],nav a:focus-visible,.bottom a{color:#70e4d5;border-color:currentColor}
+#cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+#overview,.panel{margin:0;padding:clamp(20px,3vw,36px);background:#101926}
+#overview{align-self:center;min-width:0}
+.heading{margin-bottom:24px}.heading h3{margin:0;font-size:18px;font-weight:500}
+.carrier{background:none;border:0;padding:0;font:inherit;min-width:0}
+.carrier+ .carrier{border-left:1px solid #2a3749;border-radius:0;padding-left:12%}
+.carrier:hover h2{text-decoration:underline;text-underline-offset:5px}
+h2{font-size:clamp(16px,1.6vw,21px);margin-bottom:5px;letter-spacing:-.4px}
+.reading{margin:15px 0 5px}.reading b{font:600 clamp(34px,4vw,48px) system-ui;letter-spacing:-2px}
+#trend{height:clamp(165px,27vh,270px);margin:24px 0 18px}
+.bottom{border-top:1px solid #243141;padding-top:8px}
+.radio{padding:18px 0}.radio section{margin-top:14px}.grid{gap:20px;margin-top:24px}
+#radios th:first-child,#radios td:first-child{padding-left:0}
+#radios th:last-child,#radios td:last-child{padding-right:0}
+#radios th:not(:first-child),#radios td:not(:first-child){text-align:center}
+@media(min-width:851px){main{grid-template-columns:minmax(0,1fr) 300px;gap:clamp(24px,4vw,54px)}aside .phone{height:100%;min-height:600px}#overview{align-self:stretch;display:flex;flex-direction:column;justify-content:space-between}#overview .bottom{margin-top:auto}}
+.phone{width:min(300px,88vw);height:600px;border-radius:34px;padding:20px;display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
+.clock{font:500 48px system-ui;margin:20px 0 0;letter-spacing:-2px}
+#model{font-weight:600;font-size:14px}
+#screen{font-size:12px;color:#cae0ed;margin-top:4px}
+.phone-status{display:flex;justify-content:flex-end;gap:7px;align-items:center;padding-right:4px}
+#bars{display:flex;color:white}
+#bat{color:#28333e;font:700 12px/17px system-ui;border-radius:10px;min-width:31px;background:linear-gradient(90deg,white var(--charge),#ffffff70 var(--charge))}
+.glass{margin:auto 0 2px;background:#081421ed;border:1px solid #ffffff20;padding:15px;line-height:1.4;font-size:13px;text-align:left}
+.glass .row{padding:10px 0;gap:5px}
+.glass .row span{color:#afc3d8}
+.glass .row b{font-weight:550;font-size:12px}
+.meter{height:5px;border-radius:8px;background:#263849;margin:0 0 7px;overflow:hidden}
+.meter div{height:100%;background:#69e2ce;border-radius:inherit;transition:width .45s}
+.glass h4{margin:0 0 5px;color:#83eadc;font:600 10px system-ui;letter-spacing:1.5px}
+@media(max-width:850px){aside{width:100%}}
+#summary{margin:15px 0;font-size:14px}.panel summary{cursor:pointer;color:#b5cedd;padding:14px 0}
+@media(max-width:850px){main{display:flex;flex-direction:column}#overview{width:100%}nav{margin:14px 0 20px}aside{margin:12px 0}}
+@media(max-width:520px){.carrier+ .carrier{padding-left:8%}#cards{gap:6px}.carrier small{font-size:11px}h2{font-size:15px}h2 i{display:none}#status{font-size:11px;padding:7px 10px}h1{font-size:19px}nav{gap:8px;justify-content:space-between;flex-wrap:wrap}nav a{font-size:12px}.bottom>*{font-size:12px}}
+</style>
+<script>
+const el=id=>document.getElementById(id),colors=['#ffcc42','#42d9da'],bars=n=>[1,2,3,4].map(j=>'<i style="height:'+(4+j*4)+'px;opacity:'+(j<=n?1:.2)+'"></i>').join(''),fmt=n=>n??'—'
+const stages=[
+ 'You tap a link. Your phone sends small packets over radio to a nearby cell site. The green dots show the request. The gold dots show the reply.',
+ 'A cell is an area served by a radio. One tower can host several cells. The base station shares radio time and frequencies among nearby phones, then forwards packets over fiber or microwave.',
+ 'Your SIM identifies your subscription. The operator’s core network checks access and routes packets toward the internet. As you move, the network can hand your connection to another cell.',
+ 'A server receives your request and sends back the page in packets. Your phone puts them together. Downloads travel toward you, while uploads travel away from you.'
+]
+const stops=[...el('stops').children]
+stops.forEach((button,i)=>button.onclick=()=>{
+ stops.forEach(b=>b.setAttribute('aria-pressed',String(b===button)))
+ el('stage').textContent=stages[i]
+})
+stops[0].click()
+function rsrqGrade(q){return q>=-10?'Good':q>=-15?'Fair':'Poor'}
+el('exampleQ').oninput=()=>{
+ const n=Number(el('exampleQ').value),grade=rsrqGrade(n)
+ el('exampleValue').textContent=n+' dB'
+ el('exampleGrade').textContent=grade
+ el('exampleGrade').style.color={Good:'#64ddc0',Fair:'#ffcd65',Poor:'#fc948b'}[grade]
+ el('exampleText').textContent='At the same strong −78 dBm, '+({Good:'the radio signal is relatively clear. Speed still depends on network load.',Fair:'the signal is usable, but other traffic or interference may reduce quality.',Poor:'the signal stands out less from surrounding radio energy. Try a different spot and compare.'})[grade]
+}
+el('exampleQ').oninput()
+const glossary=[
+ ['Strength, quality and noise',[
+ ['RSRP · Reference signal received power','How strongly the cell reaches your phone. Around −80 dBm is strong. Below −110 dBm is weak. Think of how loud one voice sounds.'],
+ ['RSRQ · Reference signal received quality','How much the cell’s reference signal stands out from total received power. The app rates −10 dB or higher as good, −15 to below −10 as fair and below −15 as poor.'],
+ ['RSSNR · Signal-to-noise ratio of the reference signal','How clearly the reference signal rises above noise. Around 20 dB is much clearer than 0 dB. A negative value means noise power exceeds signal power. SINR also accounts for interference.'],
+ ['RSSI · Received signal strength indicator','Total received power, including unwanted energy. A loud room can still make one voice hard to hear. Check RSRQ alongside RSSI.'],
+ ['dBm and dB','dBm measures power relative to one milliwatt. −80 dBm is stronger than −90 dBm. dB compares two powers. A 10 dB increase means ten times the power, not ten times the speed.'],
+ ['Bars and missing values','Bars are the phone’s simplified rating and can differ between models. A dash means a missing reading. It does not mean zero.']]],
+ ['2G, 3G, H+, 4G and 5G',[
+ ['2G · GSM, GPRS and EDGE','Older mobile networks used for calls and basic data. EDGE is an upgrade for data.'],
+ ['3G · UMTS, HSPA and H+','HSPA improves 3G data. H+ means evolved HSPA. It can still work for light browsing.'],
+ ['4G · LTE','Long Term Evolution moves data in packets. LTE can serve many devices by dividing radio resources in time and frequency.'],
+ ['5G · NR','New Radio can use extra spectrum. Non-standalone mode (NSA) works alongside LTE. Standalone mode (SA) uses a 5G core. A busy 5G cell can be slower than a quiet LTE cell.'],
+ ['Registered, NR indication and unknown','Registered means Android reports the SIM on that network. An LTE cell may signal 5G availability without an active 5G connection. Unknown means the phone has not confirmed access. This dashboard does not scan for every possible network.'],
+ ['Roaming and data service','Roaming means another network is serving your subscription. Check your plan for costs. In service means registration is available. It does not prove your apps have internet access.']]],
+ ['Bands, channels and capacity',[
+ ['Band and channel','A band is a range of radio frequencies. A channel number identifies a specific allocation within the radio system. Bigger numbers are not a quality score. Lower frequencies often reach farther indoors.'],
+ ['Bandwidth · MHz','The width of a radio channel in megahertz. More width can carry more data under similar conditions. Android may show just one component.'],
+ ['Carrier aggregation','The phone can combine channels for extra capacity. Off is normal when idle. It does not mean the phone is broken.'],
+ ['CQI · Channel quality indicator','Feedback that helps the cell select a transmission rate. Higher usually means the phone can decode more data under the same reporting method.'],
+ ['Timing advance','A timing adjustment so signals from different phones reach the cell at the right time. It is not a precise distance or a speed rating.']]],
+ ['Speed tests and device health',[
+ ['Download and upload · Mbps','Megabits per second received and sent. Higher is faster. Eight megabits equal one megabyte. This short test can differ from a long download.'],
+ ['HTTPS time · ms','Milliseconds for the first secure request, including setup. Lower means a quicker response. It is different from a simple ping.'],
+ ['Wi-Fi, mobile data and VPN','Wi-Fi reaches a nearby router. Mobile data reaches a cell. A VPN adds another route. Phone default follows the phone’s routing. Direct tests request a specific connection outside the VPN.'],
+ ['CPU, RAM and storage','CPU shows recent processing load. RAM is working memory. Storage holds files. High RAM use alone is normal. Sustained CPU load can increase heat and drain the battery.'],
+ ['Battery and temperature','Charge is the energy left now. Temperature is the battery sensor reading, not the CPU temperature. Compare it under similar workloads.'],
+ ['ADB and history','Android Debug Bridge lets this computer read phone reports. Live readings update as they arrive. History summarizes each minute. Min and max are the lowest and highest readings. Mean is their average.']]]
+]
+for(let [title,items] of glossary){
+ const box=document.createElement('details'),summary=document.createElement('summary'),dl=document.createElement('dl')
+ summary.textContent=title
+ for(let [label,meaning] of items){
+   const term=document.createElement('dt'),text=document.createElement('dd')
+   term.textContent=label;text.textContent=meaning;dl.append(term,text)
+ }
+ box.append(summary,dl);el('terms').append(box)
+}
+const busy=(node,on)=>node.setAttribute('aria-busy',String(on))
+function finishStorageLoad(){
+ busy(document.querySelector('.usage'),false)
+ busy(el('hist'),false)
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{})
+let installEvent
+function installed(){
+ el('install').hidden=true
+ el('installHelp').textContent='Installed. Keep the local monitor running for live readings.'
+}
+if(matchMedia('(display-mode: standalone)').matches)installed()
+window.addEventListener('appinstalled',installed)
+window.addEventListener('beforeinstallprompt',event=>{
+ event.preventDefault()
+ installEvent=event
+ el('install').hidden=false
+ el('installHelp').textContent='Open in a separate window. Keep the local monitor running for live readings.'
+})
+el('install').onclick=async()=>{
+ if(!installEvent)return
+ const pending=installEvent
+ installEvent=null
+ el('install').hidden=true
+ await pending.prompt()
+ if((await pending.userChoice).outcome!=='accepted')el('installHelp').textContent='Installation cancelled. Use the browser menu to install later.'
+}
+let samples=[],last=0,live=false
+el('cards').innerHTML=colors.map((c,i)=>`
+<a class="carrier" href="#details" style="--c:${c}">
+<h2 id="name${i}"></h2><small id="net${i}"></small>
+<div class=reading><b id="p${i}"></b> <small>dBm</small></div>
+<small id="quality${i}"></small></a>`).join('')
+let testing=false
+function compare(sims,networks){
+ const rows=el('radioData')
+ const groups=[
+ ['Signal quality',[[2,'Strength','RSRP','dBm'],[3,'Quality','RSRQ','dB'],[4,'Signal to noise','RSSNR','dB'],[6,'Received power','RSSI','dBm']]],
+ ['Radio network',[[1,'Network'],[9,'Band'],[10,'Channel'],[11,'Bandwidth','','MHz'],[13,'Carrier aggregation']]],
+ ['Connection',[[12,'Data service'],[14,'Roaming']]],
+ ['Cellular registration',[[20,'5G NR'],[21,'4G LTE'],[22,'H+'],[23,'3G / HSPA'],[24,'2G']]],
+ ['Additional readings',[[7,'Channel quality','CQI'],[8,'Timing advance'],[15,'5G strength','SS-RSRP','dBm'],[16,'5G quality','SS-RSRQ','dB'],[17,'5G signal to noise','SS-SINR','dB']]]]
+ rows.replaceChildren()
+ for(let [title,fields] of groups){
+   if(title==='Additional readings')fields=fields.filter(([k])=>sims.some(s=>s[k]!=null))
+   if(!fields.length)continue
+   let group=rows.insertRow();group.className='group'
+   let th=document.createElement('th');th.colSpan=3;th.textContent=title;group.append(th)
+   for(let [k,name,abbr,unit] of fields){
+     let tr=rows.insertRow(),head=document.createElement('th')
+     head.scope='row';head.textContent=name;tr.append(head)
+     if(abbr){let small=document.createElement('small');small.textContent=abbr;head.append(small)}
+     for(let sim of sims){
+       let v=k>=20?coverage(networks?.[sims.indexOf(sim)])[k-20]:sim[k]
+       if(k===11&&v!=null)v/=1000
+       if(k===12&&v)v=v.replaceAll('_',' ').toLowerCase()
+       if(v==='false'||v==='true')v=v==='true'?'Yes':'No'
+       tr.insertCell().textContent=v==null||v===''?'—':v+(unit?' '+unit:'')
+     }
+   }
+ }
+}
+function showSignalIcon(sims){
+ const icon=el('bars')
+ const levels=[0,1].map(i=>sims?.[i]?.[5])
+ const label=levels.map((n,i)=>'SIM '+(i+1)+' · '+(sims?.[i]?.[0]||'')+' · '+(n==null?'Unavailable':n+' bars')).join(' / ')
+ icon.title=label
+ icon.setAttribute('aria-label',label)
+ icon.setAttribute('role','img')
+ let shapes=''
+ levels.forEach((level,row)=>{
+   if(level==null){
+     shapes+='<path d="M2 0H18" transform="translate(0 '+(row?15:8)+')" stroke="currentColor" opacity=".5" stroke-width="1.8" stroke-linecap="round"/>'
+     return
+   }
+   for(let j=0;j<4;j++){
+     const height=row?3.6:3.6+j*2.8
+     shapes+='<rect x="'+(1+5*j)+'" y="'+((row?17:12)-height)+'" width="2.65" height="'+height+'" rx="1.325" opacity="'+(j<level?1:.25)+'"/>'
+   }
+ })
+ icon.innerHTML='<svg aria-hidden="true" width="20" height="18" style="margin:0;width:20px;height:18px" viewBox="0 0 20 18" fill="currentColor">'+shapes+'</svg>'
+}
+function render(d,why='Checking phone…'){
+ compare(d?.s||[[],[]],d?.networks)
+ el('notice').hidden=!!d||why==='Checking phone…'
+ el('reason').textContent=d?'':why
+ el('run').disabled=testing||!d
+
+live=!!d
+if(d){samples.push(d);last=d.t}
+let status=el('status')
+status.textContent=d?'● Connected · LIVE':'○ '+(why==='Checking phone…'?'Checking':why.startsWith('Authorization')?'Unauthorized':why.startsWith('Monitor')?'Server offline':why.startsWith('Phone disconnected')?'Disconnected':why.startsWith('Phone offline')?'Phone offline':'No live data')
+status.style.color=d?'#66ebbc':'#ffb867'
+status.classList.remove('flash')
+if(d){void status.offsetWidth;status.classList.add('flash')}
+el('model').textContent=d?.name||d?.model||'Android'
+el('model').title=d?.model||''
+el('bat').textContent=fmt(d?.b)
+el('bat').style.setProperty('--charge',(d?.b??0)+'%')
+showSignalIcon(d?.s)
+for(let i=0;i<2;i++){
+let [name,net,p,q,r,n]=d?.s[i]||[['SIM 1'],['SIM 2']][i]
+let s=d?.s[i]||[]
+el('route').options[i+2].textContent='SIM '+(i+1)+' · '+name+' · direct'
+el('name'+i).textContent=name+' '
+el('name'+i).insertAdjacentHTML('beforeend',bars(n))
+el('net'+i).textContent='SIM '+(i+1)+' · '+networkLabel(d?.networks?.[i])
+el('p'+i).textContent=fmt(p)
+el('carrier'+i).textContent=name+' · SIM '+(i+1)
+el('quality'+i).textContent=q==null?'Quality unavailable':'Signal quality · '+rsrqGrade(q)
+
+}
+const device=d?.device||{}
+el('screen').textContent=device.screen?.replace('x',' × ')||'—'
+const charge=['','Unknown','Charging','On battery','Not charging','Full'][device.charging]||''
+const usage=pair=>pair?pair.map(n=>(n/1048576).toFixed(1)).join(' / ')+' GiB':'—'
+const ratio=pair=>pair?100*pair[0]/pair[1]:null
+const metrics=[
+ ['CPU',device.cpu!=null?device.cpu+'%':'—',device.cpu],
+ ['RAM',usage(device.ram),ratio(device.ram)],
+ ['Storage',usage(device.disk),ratio(device.disk)],
+ ['Battery',d?.b!=null?[d.b+'%',charge].filter(Boolean).join(' · '):'—',d?.b],
+ ['Battery temp',d?.temp!=null?d.temp/10+' °C':'—'],
+ ['Wi-Fi',d?.wifi!=null?d.wifi+' dBm':'—']
+]
+el('info').innerHTML='<h4>DEVICE STATUS</h4>'+metrics.map(([k,v,p],i)=>
+ `<div class=row><span>${k}</span><b>${v}</b></div>`+
+ (i<4?`<div class=meter><div style="width:${p??0}%"></div></div>`:'')).join('')
+}
+let inspectX=null
+el('trend').style.cursor='crosshair'
+el('trend').onpointermove=e=>{inspectX=e.offsetX;draw()}
+el('trend').onpointerleave=()=>{inspectX=null;draw()}
+function draw(){
+ const now=Date.now()/1000
+ if(live&&now-last>5)render(null,'No fresh readings. Check the phone connection.')
+ samples=samples.filter(a=>(live?last:now)-a.t<=60)
+ if(document.querySelector('main').hidden||document.hidden)return
+ el('clock').textContent=new Date().toTimeString().slice(0,5)
+ el('stamp').textContent=last?'Updated '+new Date(last*1000).toLocaleTimeString('en-GB'):'Waiting for phone'
+ const canvas=el('trend'),w=canvas.clientWidth,h=canvas.clientHeight,z=devicePixelRatio,ctx=canvas.getContext('2d')
+ if(canvas.width!==Math.round(w*z)||canvas.height!==Math.round(h*z)){
+   canvas.width=Math.round(w*z);canvas.height=Math.round(h*z)
+ }
+ ctx.setTransform(z,0,0,z,0,0);ctx.clearRect(0,0,w,h)
+ const end=live?last:now
+ const span=60
+ const left=38,right=w-12,bottom=h-32
+ const values=samples.flatMap(a=>a.s.map(sim=>sim[2])).filter(Number.isFinite)
+ const min=values.length?Math.min(...values):-100,max=values.length?Math.max(...values):-80
+ const step=Math.max(5,Math.ceil((max-min+5)/20)*5)
+ const top=Math.round((min+max)/(2*step))*step+2*step
+ const x=t=>right-(end-t)*(right-left)/span,y=v=>14+(top-v)*(bottom-14)/(4*step)
+ ctx.font='12px system-ui';ctx.textBaseline='middle'
+ for(let j=0;j<=4;j++){
+   const v=top-j*step
+   ctx.fillStyle='#97abc2';ctx.fillText(v,0,y(v))
+   ctx.fillStyle='#273648';ctx.fillRect(left,Math.round(y(v)),right-left,1)
+ }
+ const ticks=w<400?3:6
+ for(let j=0;j<=ticks;j++){
+   const t=end-span*(1-j/ticks),px=x(t)
+   ctx.fillStyle='#213042';ctx.fillRect(Math.round(px),14,1,bottom-14)
+   ctx.textAlign=j===0?'left':j===ticks?'right':'center'
+   ctx.fillStyle='#97abc2'
+   ctx.fillText(j===ticks?(live?'Latest':'Now'):Math.round(end-t)+'s',px,h-10)
+ }
+ ctx.textAlign='left'
+ const dot=(px,py,r,color)=>{
+   ctx.fillStyle=color;ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.fill()
+ }
+ colors.forEach((c,i)=>{
+   ctx.strokeStyle=c;ctx.lineWidth=2.2;ctx.lineJoin=ctx.lineCap='round'
+   let prev=null;ctx.beginPath()
+   for(const a of samples){
+     const v=a.s[i][2]
+     if(v==null){prev=null;continue}
+     ctx[prev===null||a.t-prev>4?'moveTo':'lineTo'](x(a.t),y(v));prev=a.t
+   }
+   ctx.stroke()
+   for(const a of samples){
+     const v=a.s[i][2]
+     if(v!=null)dot(x(a.t),y(v),2,c)
+   }
+   const v=samples.at(-1)?.s[i][2]
+   if(!live||v==null)return
+   dot(right,y(v),9,c+'30');dot(right,y(v),5,'#101926');dot(right,y(v),3.5,c)
+ })
+ if(inspectX===null||!samples.length)return
+ const point=samples.reduce((a,b)=>Math.abs(x(a.t)-inspectX)<Math.abs(x(b.t)-inspectX)?a:b)
+ const px=x(point.t)
+ if(Math.abs(px-inspectX)>Math.max(12,(right-left)*2/span))return
+ ctx.fillStyle='#8598b8';ctx.fillRect(px,14,1,bottom-14)
+ const bx=px>w/2?px-140:px+10,by=18
+ ctx.fillStyle='#060d18';ctx.beginPath();ctx.roundRect(bx,by,130,78,9);ctx.fill()
+ ctx.fillStyle='#f6f8ff';ctx.fillText(new Date(point.t*1000).toTimeString().slice(0,8),bx+12,by+16)
+ colors.forEach((c,i)=>{
+   const v=point.s[i][2]
+   if(v!=null)dot(px,y(v),4,c)
+   ctx.fillStyle=c;ctx.fillText('SIM '+(i+1)+'    '+(v==null?'—':v+' dBm'),bx+12,by+38+i*21)
+ })
+}
+const popup=el('recovery')
+let shownIncident='',serverFailures=0,serverIncident='',lastIssue=null
+function showRecovery(issue){
+ const server=issue.server
+ el('recoverTitle').textContent=server?'Local monitor offline':'Couldn’t reconnect'
+ el('recoverWhy').textContent=server?'The local server did not respond after three retries.':'Three attempts failed. '+issue.error
+ const list=server?['Start Monitor.cmd on Windows, Monitor.command on macOS or sh Monitor.sh on Linux.','Leave the terminal open and try again.']:
+ issue.error.startsWith('Multiple')?['Disconnect extra phones or duplicate ADB connections.','Keep only the phone you want to monitor.']:
+ issue.error.startsWith('ADB not')?['Install Android Platform Tools.','Put platform-tools next to monitor.py and restart the monitor.']:
+ ['Unlock the phone and allow debugging if prompted.',
+ ...(issue.transport==='usb'?[]:['Wi-Fi: use the same network and turn on Wireless debugging.']),
+ ...(issue.transport==='wifi'?[]:['USB: reconnect a data cable and enable USB debugging.'])]
+ el('steps').replaceChildren(...list.map(t=>{const li=document.createElement('li');li.textContent=t;return li}))
+ el('switchDevice').hidden=!!server
+ if(!popup.open&&location.hash!=='#connect')popup.showModal()
+}
+function updateRecovery(issue){
+ lastIssue=issue
+ el('helpAgain').hidden=!issue?.failed
+ if(!issue?.failed){
+   popup.close()
+   if(!issue)shownIncident=''
+   if(issue?.incident)el('status').textContent='○ Reconnecting · '+issue.attempt+'/3'
+   return
+ }
+ if(shownIncident!==issue.incident){
+   shownIncident=issue.incident
+   showRecovery(issue)
+ }
+}
+el('helpAgain').onclick=()=>{if(lastIssue)showRecovery(lastIssue)}
+el('dismiss').onclick=()=>popup.close()
+el('showGuide').onclick=()=>{popup.close();location.hash='connect'}
+async function requestRetry(path){
+ if(lastIssue?.server){location.reload();return}
+ try{
+  const res=await fetch(path,{method:'POST',headers:{'X-Probe':'1'},signal:AbortSignal.timeout(4000)})
+  const response=await res.json()
+  if(!response.ok)throw Error(response.error||'Could not start recovery.')
+  popup.close()
+ }catch(e){el('recoverWhy').textContent=e.message}
+}
+el('retryNow').onclick=()=>requestRetry('/retry')
+el('switchDevice').onclick=()=>{
+ if(confirm('Connect only the new phone and approve debugging. Saved history is shared by SIM slot. Continue?'))requestRetry('/switch')
+}
+
+async function tick(){
+ try{
+  const response=await fetch('/live?status',{signal:AbortSignal.timeout(3000)})
+  if(!response.ok)throw Error()
+  let d=await response.json()
+  serverFailures=0
+  if(!d||d.error)render(null,d?.error||'Phone disconnected. Check ADB.')
+  else if(Date.now()/1000-d.t>5)render(null,'No fresh readings. Check the phone connection.')
+  else if(!live||d.t!==last)render(d)
+  updateRecovery(d?.error?d:null)
+ }catch{
+  if(!serverFailures)serverIncident='server-'+Date.now()
+  serverFailures++
+  render(null,'Monitor server unavailable. Start monitor.py on your computer.')
+  updateRecovery({server:true,attempt:serverFailures-1,failed:serverFailures>=4,incident:serverIncident})
+ }
+ busy(document.querySelector('main'),false)
+ busy(el('radios'),false)
+ setTimeout(tick,900)
+}
+render(null);tick();setInterval(draw,250)
+function networkLabel(n){
+ const rat=n?.registered
+ if(n?.nr==='connected')return '4G + 5G NSA'
+ return ({LTE:'4G LTE',LTE_CA:'4G LTE',NR:'5G NR',HSPAP:'H+', 'HSPA+':'H+',UMTS:'3G',HSPA:'3G HSPA',HSDPA:'3G HSDPA',HSUPA:'3G HSUPA',EDGE:'2G EDGE',GSM:'2G GSM',GPRS:'2G GPRS'})[rat]||rat||'Unknown'
+}
+function coverage(n){
+ let rat=n?.registered
+ const active=networkLabel(n)
+ const status=key=>active.startsWith(key)?'Registered':'Unknown'
+ let nr=rat==='NR'?'Registered':n?.nr==='connected'?'Connected (NSA)':n?.nr==='true'?'Cell reports NR':n?.nr==='false'?'No NR indication':'Unknown'
+ return [nr,status('4G'),status('H+'),status('3G'),status('2G')]
+}
+const bytes=n=>n==null?'Unavailable':n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(2)+' MB'
+async function sizes(){
+ if(!db||el('settings').hidden)return
+ const estimate=await navigator.storage?.estimate?.().catch(()=>null)
+ const size=estimate?.usageDetails?.indexedDB
+ el('browserSize').textContent=size==null?'Unavailable':'≈ '+bytes(size)
+ try{el('localSize').textContent=bytes((await (await fetch('/storage',{signal:AbortSignal.timeout(4000)})).json()).bytes)}
+ catch{el('localSize').textContent='Offline'}
+ busy(document.querySelector('.usage'),false)
+}
+el('exportAll').onclick=async()=>{
+ const button=el('exportAll')
+ button.disabled=true
+ try{
+  await sync()
+  const tests=(await req(store('tests').getAll())).map(r=>({utc:new Date(r.t*1000).toISOString(),route:r.route,download_mbps:r.down,upload_mbps:r.up,https_ms:r.latency}))
+  const meta={schema:'adb-signal-monitor/1',exportedUTC:new Date().toISOString(),retentionDays:retention,speedTests:tests}
+  const parts=[JSON.stringify(meta).slice(0,-1)+',"radioMinutes":[']
+  let count=0,chunk=''
+  await scan((m,i,s,stats,samples)=>{
+   const readings={}
+   for(const [k,a] of Object.entries(stats))readings[fields[k]||k]={count:a[1],min:a[2],max:a[3],mean:a[0]/a[1]}
+   const row={utc:new Date(m*60000).toISOString(),sim:i+1,operator:s[0],network:s[1],band:s[9]||null,channel:s[10],service:s[12],aggregation:s[13],roaming:s[14],samples,readings}
+   chunk+=(count++?',':'')+JSON.stringify(row)
+   if(chunk.length>524288){parts.push(new Blob([chunk]));chunk=''}
+  },true)
+  parts.push(chunk,']}')
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob(parts,{type:'application/json'}))
+  link.download='signal-history-'+new Date().toISOString().slice(0,10)+'.json'
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+  el('actionMsg').textContent=count+' radio records · '+tests.length+' speed tests'
+ }catch(e){el('actionMsg').textContent=e.message}
+ finally{button.disabled=false}
+}
+el('wipe').onclick=async()=>{
+ if(!db||testing||syncing){el('actionMsg').textContent='Wait for the current operation to finish.';return}
+ if(!confirm('Permanently delete all radio history and speed tests in this browser and clear the computer’s 24-hour buffer? New readings will start immediately.'))return
+ syncing=true
+ try{
+  const res=await fetch('/clear',{method:'POST',headers:{'X-Probe':'1','X-Confirm':'delete-history'}})
+  if(!res.ok)throw Error('Local buffer unavailable. History was not cleared.')
+  const data=await res.json()
+  if(!data.cleared)throw Error(data.error||'Clear failed')
+  const tx=db.transaction(['minutes','tests','meta'],'readwrite')
+  for(let key of ['minutes','tests','meta'])tx.objectStore(key).clear()
+  tx.objectStore('meta').put(data.cleared,'last')
+  await new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=()=>no(tx.error)})
+  localStorage.lastClear=String(data.cleared)
+  location.reload()
+ }catch(e){el('actionMsg').textContent=e.message}
+ finally{syncing=false}
+}
+addEventListener('storage',e=>{if(e.key==='lastClear'||e.key==='retention')location.reload()})
+
+const fields={2:'RSRP (dBm)',3:'RSRQ (dB)',4:'RSSNR (dB)',5:'Signal bars',6:'RSSI (dBm)',7:'CQI',8:'Timing advance',11:'Bandwidth (kHz)',15:'NR SS-RSRP (dBm)',16:'NR SS-RSRQ (dB)',17:'NR SS-SINR (dB)'}
+for(const [id,title] of Object.entries(fields))el('metric').add(new Option(title,id))
+const minute=()=>Math.floor(Date.now()/60000),req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})
+let db,retention=Number(localStorage.retention)||30,version=0,points=[],syncing=false
+function displayRetention(){
+ el('days').value=retention
+ el('keep').value=[7,30,90,365].includes(retention)?String(retention):''
+ el('custom').hidden=!!el('keep').value
+ el('current').textContent=retention+(retention===1?' day':' days')
+ el('save').disabled=true
+}
+displayRetention()
+el('keep').onchange=()=>{
+ el('custom').hidden=!!el('keep').value
+ if(el('keep').value)el('days').value=el('keep').value
+ el('days').oninput()
+}
+el('days').oninput=()=>{
+ el('save').disabled=!el('days').validity.valid||+el('days').value===retention
+ el('feedback').textContent=!el('days').validity.valid?'Choose 1 to 365 whole days.':+el('days').value<retention?'Saving will delete older records.':'Older records are deleted automatically.'
+}
+const store=(name,mode='readonly')=>db.transaction(name,mode).objectStore(name)
+function appendRow(id,values){
+ let row=el(id).insertRow()
+ for(let v of values)row.insertCell().textContent=fmt(v)
+}
+const stamp=m=>new Date(m*60000).toLocaleString('en-GB',{hour12:false})
+const avg=a=>a?+(a[0]/a[1]).toFixed(2):null
+const value=a=>!a?null:el('mode').value==='avg'?avg(a):a[el('mode').value==='min'?2:3]
+function statusError(e){version++;finishStorageLoad();el('storage').textContent='History error: '+e.message}
+async function prune(){
+ let cut=minute()-retention*1440
+ await req(store('minutes','readwrite').delete(IDBKeyRange.upperBound(cut)))
+ await req(store('tests','readwrite').delete(IDBKeyRange.upperBound(cut*60)))
+ let count=await req(store('minutes').count())
+ let saved=await navigator.storage?.persisted?.()
+ el('minutes').textContent=count.toLocaleString('en-US')+' min'
+ await sizes()
+ el('storage').textContent=(saved?'Persistent':'Browser-managed')+' · Last sync '+new Date().toLocaleTimeString('en-GB')
+}
+async function sync(){
+ if(syncing||!db)return
+ syncing=true
+ try{
+ let since=(await req(store('meta').get('last')))||0
+ let generation=localStorage.lastClear
+ let batch=await (await fetch('/sync?'+since,{signal:AbortSignal.timeout(5000)})).json()
+ if(generation!==localStorage.lastClear)return
+ if(batch.length){
+ let groups=new Map()
+ for(let [time,r] of batch){
+   if(!groups.has(r.m))groups.set(r.m,[])
+   groups.get(r.m).push([r.i,r.sim,r.stats,r.count])
+ }
+ let tx=db.transaction(['minutes','meta'],'readwrite')
+ for(let [m,rows] of groups)tx.objectStore('minutes').put(rows,m)
+ tx.objectStore('meta').put(batch.at(-1)[0],'last')
+ await new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=()=>no(tx.error)})
+ }
+ await prune();await showTests()
+ if(!el('history').hidden&&(+el('period').value<=1440||!points.length||minute()%5===0))await historyView()
+ }catch(e){statusError(e)}finally{syncing=false}
+}
+async function scan(visit,all=false){
+ let end=minute(),start=end-(all?retention*1440:Math.min(+el('period').value,retention*1440))+1
+ for(let high=end;high>=start;high-=4320){
+ let low=Math.max(start,high-4319)
+ let bucket=store('minutes'),range=IDBKeyRange.bound(low,high)
+ let [keys,items]=await Promise.all([req(bucket.getAllKeys(range)),req(bucket.getAll(range))])
+ for(let j=keys.length-1;j>=0;j--)
+ for(let [i,s,a,n] of items[j])visit(keys[j],i,s,a,n)
+ }
+}
+function matches(i,s){return (el('slot').value===''||+el('slot').value===i)&&(!el('band').value||el('band').value===s[9])}
+async function historyView(){
+ let token=++version,rows=[],bands=new Set(),data=[],totals=[null,null],names=[],metric=el('metric').value
+ setTimeout(()=>{if(token===version&&pendingPlot)busy(el('hist'),true)},160)
+ let pendingPlot=true
+ let step=Math.ceil(Math.min(retention*1440,+el('period').value)/520)
+ function add(obj,i,a){
+ if(!a)return
+ let v=obj[i]??=[0,0,a[2],a[3]]
+ v[0]+=a[0];v[1]+=a[1];v[2]=Math.min(a[2],v[2]);v[3]=Math.max(a[3],v[3])
+ }
+ await scan((m,i,s,stats,n)=>{
+ if(s[9])bands.add(s[9])
+ if(!matches(i,s))return
+ let a=stats[metric],t=Math.floor(m/step)*step
+ if(data.at(-1)?.t!==t)data.push({t})
+ add(data.at(-1),i,a);add(totals,i,a)
+ names[i]??=s[0]
+ if(rows.length<100)rows.push([stamp(m),i+1+' · '+s[0],s[1],s[9]||null,s[10],s[12],n,a?.[2],avg(a),a?.[3]])
+ })
+ pendingPlot=false
+ if(token!==version)return
+ busy(el("hist"),false)
+ let band=el('band').value
+ el('band').replaceChildren(new Option('All bands',''))
+ for(let b of bands)el('band').add(new Option('Band '+b,b))
+ if(bands.has(band))el('band').value=band
+ else if(band)return historyView()
+ el('records').replaceChildren()
+ rows.forEach(r=>appendRow('records',r))
+ el('summary').replaceChildren()
+ totals.forEach((a,i)=>{
+ if(!a)return
+ let p=document.createElement('div');p.style.color=colors[i]
+ p.textContent='SIM '+(i+1)+' · '+names[i]+'   /   '+a[1].toLocaleString('en-US')+' samples   ·   Min '+a[2]+'   ·   Mean '+avg(a)+'   ·   Max '+a[3]
+ el('summary').append(p)
+ })
+ points=data.reverse();plot(step)
+}
+function plot(step){
+ let c=el('hist'),w=c.clientWidth,h=225,z=devicePixelRatio,ctx=c.getContext('2d')
+ c.width=w*z;c.height=h*z;ctx.scale(z,z);ctx.fillStyle='#a6b9cc';ctx.font='12px Arial'
+ let all=points.flatMap(p=>[value(p[0]),value(p[1])]).filter(v=>v!=null)
+ if(!all.length){el("tip").textContent="";ctx.fillText('No matching readings yet',12,105);c.onmousemove=null;return}
+ let low=Math.min(...all)-1,hi=Math.max(...all)+1,t0=points[0].t,t1=Math.max(t0+1,points.at(-1).t)
+ let x=t=>48+(w-66)*(t-t0)/(t1-t0),y=v=>14+165*(hi-v)/(hi-low)
+ for(let j=0;j<=4;j++){
+ let v=low+j*(hi-low)/4
+ ctx.fillStyle='#a6b9cc';ctx.fillText(+v.toFixed(1),0,y(v)+4);ctx.fillStyle='#26374b';ctx.fillRect(45,y(v),w-54,1)
+ }
+ ctx.fillStyle='#a6b9cc';ctx.fillText(stamp(t0).slice(0,-3),46,210)
+ ctx.textAlign='right';if(w>340)ctx.fillText(stamp(points.at(-1).t).slice(0,-3),w-8,210)
+ colors.forEach((color,i)=>{
+ let prev=null;ctx.strokeStyle=ctx.fillStyle=color;ctx.lineWidth=2
+ for(let p of points){
+ let v=value(p[i]);if(v==null){prev=null;continue}
+ if(prev&&p.t-prev.t<=step){ctx.beginPath();ctx.moveTo(x(prev.t),y(value(prev[i])));ctx.lineTo(x(p.t),y(v));ctx.stroke()}
+ ctx.beginPath();ctx.arc(x(p.t),y(v),points.length<80?3:1.3,0,7);ctx.fill();prev=p
+ }
+ })
+ function inspect(p){el('tip').textContent=stamp(p.t)+' · '+step+' min · '+fields[el('metric').value]+'   /   SIM 1: '+fmt(value(p[0]))+'   /   SIM 2: '+fmt(value(p[1]))}
+ inspect(points.at(-1))
+ c.onmousemove=e=>inspect(points.reduce((a,b)=>Math.abs(x(a.t)-e.offsetX)<Math.abs(x(b.t)-e.offsetX)?a:b))
+}
+for(let id of ['period','metric','slot','mode','band'])el(id).onchange=()=>historyView().catch(statusError)
+el('csv').onclick=async()=>{
+ let parts=['UTC,SIM,Carrier,Network,Band,Channel,Service,CA,Roaming,Samples,'+Object.values(fields).flatMap(f=>['min','mean','max','count'].map(k=>f+' '+k)).join(',')+'\n']
+ let escape=v=>'"'+String(v??'').replace(/^\s*[=+@-]/,x=>typeof v==='string'?"'"+x:x).replaceAll('"','""')+'"'
+ await scan((m,i,s,a,n)=>{
+ if(matches(i,s))parts.push([new Date(m*60000).toISOString(),i+1,s[0],s[1],s[9],s[10],s[12],s[13],s[14],n,...Object.keys(fields).flatMap(k=>[a[k]?.[2],avg(a[k]),a[k]?.[3],a[k]?.[1]])].map(escape).join(',')+'\n')
+ })
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(parts,{type:'text/csv'}));a.download='radio-history.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+el('save').onclick=async()=>{
+ let d=el('days')
+ if(!d.reportValidity()||!d.value)return
+ if(+d.value<retention&&!confirm('Delete browser history older than '+d.value+' days?'))return
+ retention=+d.value;localStorage.retention=retention
+ displayRetention()
+ try{await prune();await showTests();el('feedback').textContent='Saved.'}catch(e){el('feedback').textContent='Could not update history.'}
+}
+el('persist').onclick=async()=>{
+ let granted=await navigator.storage?.persist?.().catch(()=>false)
+ el('savedMsg').textContent=granted?'Storage protection granted.':'The browser still manages storage. Export important readings.'
+ await prune()
+}
+for(let key of ['wifi','usb'])el(key+'Tab').onclick=()=>{
+ for(let id of ['wifi','usb']){
+  el(id+'Steps').hidden=id!==key
+  el(id+'Tab').classList.toggle('primary',id===key)
+ }
+}
+function explainRoute(){
+ const slot=+el('route').value
+ el('routeHint').textContent=slot===-2?'Uses the phone’s current internet connection, including VPN if applied.':(slot===-1?'Wi-Fi only.':'Enable mobile data and select this SIM for data on Android.')+' Tests outside the VPN. No fallback or change to phone settings.'
+ el('reading').hidden=true;el('result').textContent=''
+}
+el('route').onchange=explainRoute
+explainRoute()
+async function showTests(){
+ let rows=await req(store('tests').getAll());el('tests').replaceChildren()
+ for(let r of rows.reverse().slice(0,50))appendRow('tests',[stamp(r.t/60),r.route,r.down,r.up,r.latency])
+}
+el('run').onclick=async()=>{
+ let select=el('route'),label=select.selectedOptions[0].textContent
+ if(!live||testing||!confirm('Use about 5 MB on '+label+'?'+(select.value==='-2'?'':' This direct test runs outside the VPN.')))return
+ testing=true;el("speedLoad").hidden=false
+ select.disabled=el('run').disabled=true;el('reading').hidden=true
+ el('result').textContent='Testing '+label+'… This can take about a minute.'
+ try{
+ let res=await fetch('/test/'+select.value,{method:'POST',headers:{'X-Probe':'1'},signal:AbortSignal.timeout(90000)})
+ if(!res.ok)throw Error('Monitor rejected the request. Reload this page.')
+ let r=await res.json()
+ if(r.error)throw Error(r.error)
+ if(r.slot!==+select.value||![r.down,r.up,r.latency,r.t].every(Number.isFinite))throw Error('Invalid measurement.')
+ el('reading').hidden=false
+ el('reading').innerHTML=[['Download',r.down,'Mbps'],['Upload',r.up,'Mbps'],['HTTPS time',r.latency,'ms']].map(([k,v,u])=>`<div><small>${k}</small><strong>${v} <small>${u}</small></strong></div>`).join('')
+ el('result').textContent=label+' · '+stamp(r.t/60)
+ try{await req(store('tests','readwrite').put({...r,route:label},r.t));await showTests()}catch{el('result').textContent+=' · Not saved in browser'}
+ }catch(e){el('result').textContent='Test failed. '+(e.name==='TypeError'?'Monitor server unreachable.':e.message)}
+ finally{testing=false;el("speedLoad").hidden=true;select.disabled=false;el('run').disabled=!live}
+}
+let opening=indexedDB.open('radio-history',1)
+opening.onupgradeneeded=()=>['minutes','meta','tests'].forEach(k=>opening.result.createObjectStore(k))
+opening.onsuccess=()=>{db=opening.result;prune().catch(statusError);sync();setInterval(sync,30000);window.addEventListener('focus',sync)}
+opening.onerror=()=>statusError(opening.error)
+function navigate(){
+ const links=[...document.querySelectorAll('nav a')]
+ const id=links.find(a=>a.hash===location.hash)?.hash.slice(1)||'cards'
+ for(const link of links){
+   if(link.hash==='#'+id)link.setAttribute('aria-current','page')
+   else link.removeAttribute('aria-current')
+ }
+ document.querySelector('main').hidden=id!=='cards'
+ for(const panel of document.querySelectorAll('.panel'))panel.hidden=panel.id!==id
+ if(id==='settings')sizes()
+ if(id==='history'&&db)historyView().catch(statusError)
+ window.scrollTo(0,0)
+}
+addEventListener('hashchange',navigate)
+addEventListener('load',navigate)
+addEventListener('resize',()=>{if(!el('history').hidden&&points.length)plot(Math.ceil(Math.min(retention*1440,+el('period').value)/520))})
+navigate()
+</script></html>
