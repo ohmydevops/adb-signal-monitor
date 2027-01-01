@@ -23,14 +23,14 @@
 <link rel="stylesheet" href="site.css">
 <header><a class="brand" href="./"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Signal Monitor</a><a href="https://github.com/ohmydevops/adb-signal-monitor">GitHub ↗</a></header>
 <main><div class="guide"><div><h1>Android app</h1>
-<p>Monitor your phone directly on Android 8 or newer.</p><nav><a class=cta href="https://github.com/ohmydevops/adb-signal-monitor/releases/download/v1.8.3/SignalMonitor-1.8.3.apk">Download APK ↓</a></nav>
+<p>Monitor your phone directly on Android 8 or newer.</p><nav><a class=cta href="https://github.com/ohmydevops/adb-signal-monitor/releases/download/v1.8.4/SignalMonitor-1.8.4.apk">Download APK ↓</a></nav>
 <h2>Watch your signal</h2>
 <p>Install the APK and tap <b>Allow phone access</b>. Overview refreshes every second with the readings Android provides for each SIM.</p>
 <h2>Map a route</h2>
-<p>Enable <b>Include location</b> and grant precise access. In <b>Live map</b>, tap <b>Follow GPS</b> to stay centered. Tap <b>Locked</b> to pan. Arrows show the direction of travel. Zoom in for SIM labels and check the recorded carrier names below the map. Street maps use OpenStreetMap.</p>
+<p>Enable <b>Include location</b> and grant precise access. In <b>Live map</b>, tap <b>Follow GPS</b> to stay centered. Tap <b>Locked</b> to pan. Arrows point toward later readings when there’s room between markers. Zoom in for SIM labels and check the recorded carrier names below the map. Street maps use OpenStreetMap.</p>
 <p>Open <b>History → Map</b> to revisit a day. One SIM fills each circle. With two SIMs, S1 is on the left and S2 on the right. Green, yellow and red show good, fair and poor signal quality. Gray means no reading. Tap a point to see its measurements.</p>
 <h2>Spot cell changes</h2>
-<p>A violet arc on either side marks a change in the serving cell. <b>History → Cells</b> lists the IDs, observation time and any GPS fix. Android 11+ must provide the IDs. Multiple cells can share a tower.</p>
+<p>A violet arc marks a serving cell change. Choose <b>Filters → Map → Cell changes</b> to see every change with a saved location. <b>History → Cells</b> lists the IDs, observation time and any GPS fix. Android 11+ must provide the IDs. Multiple cells can share a tower.</p>
 <h2>Record in the background</h2>
 <p>Turn on background recording in Settings. Readings are saved every 10 seconds by default. You can also choose 5 seconds, 30 seconds or 1 minute. Android may pause recording during sleep. After updating, reopen the app to resume GPS unless you granted optional background location access.</p>
 </div>
@@ -38,7 +38,7 @@
 </div>
 <div class="guide"><div>
 <h2>Explore signal history</h2>
-<p>Chart opens on the last hour. Filter readings and cell changes by time and SIM. Choose Apply to update the view or Cancel to keep it. Red marks loss of service. Blank stretches mean no readings were saved. History and map tiles share a 512 MB default limit. Change it in MB or GB in Settings. Export JSON before updating if your archive exceeds the limit. Older records expire first.</p>
+<p>Expand <b>History</b> in the menu for Chart, List, Map and Cells. Chart starts with the last hour. Filter by RSRQ quality (Good, Fair or Poor). A dash marks a filtered SIM. Choose 10 or 30 seconds for a closer view without changing the recording interval. Choose Apply to update the view or Cancel to keep it. Red marks loss of service. Blank stretches mean no readings were saved. History and map tiles share a 512 MB default limit. Change it in MB or GB in Settings. Export JSON before updating if your archive exceeds the limit. Older records expire first.</p>
 <h2>Check your connection</h2>
 <p>See the current network, VPN status and data SIM when available. Reveal your SIM number if Android provides it. Tap <b>Run speed test</b> to measure download, upload and latency. Open <b>Test history</b> for details and failed attempts.</p>
 <h2>Learn how mobile data works</h2>
